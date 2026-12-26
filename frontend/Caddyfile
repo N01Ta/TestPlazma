@@ -1,6 +1,5 @@
 # Single web server for the prototype: static SPA + reverse proxy to FastAPI.
-# Used for local Docker Compose runs and for Tuna / Cloudflare tunnels, which
-# terminate TLS themselves and forward plain HTTP to port 80.
+# Used for local Docker Compose runs (plain HTTP on port 80).
 # The VPS variant with automatic HTTPS lives in deploy/Caddyfile.vps.
 
 {

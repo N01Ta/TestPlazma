@@ -6,27 +6,17 @@
       "downloadName": "invoice-{invoiceNumber}.pdf",
       "requiresBaseItems": true
     },
-    "base_paid": {
+    "base_partial": {
       "source": "data",
-      "file": "demo-invoices/invoice-{invoiceNumber}-partial-paid.pdf",
-      "downloadName": "invoice-{invoiceNumber}-partial-paid.pdf",
+      "file": "demo-invoices/invoice-{invoiceNumber}-partial.pdf",
+      "downloadName": "invoice-{invoiceNumber}-partial.pdf",
       "requiresBaseItems": true
     },
-    "final": {
+    "base_paid": {
       "source": "data",
-      "file": "demo-invoices/invoice-{invoiceNumber}-final.pdf",
-      "downloadName": "invoice-{invoiceNumber}-final.pdf"
-    },
-    "final_paid": {
-      "source": "data",
-      "file": "demo-invoices/invoice-{invoiceNumber}-final-paid.pdf",
-      "downloadName": "invoice-{invoiceNumber}-final-paid.pdf"
-    },
-    "final_topup": {
-      "source": "data",
-      "file": "demo-invoices/invoice-{invoiceNumber}-topup.pdf",
-      "downloadName": "invoice-{invoiceNumber}-topup.pdf",
-      "requirePaidEqualsBase": true
+      "file": "demo-invoices/invoice-{invoiceNumber}-paid.pdf",
+      "downloadName": "invoice-{invoiceNumber}-paid.pdf",
+      "requiresBaseItems": true
     }
   }
 }

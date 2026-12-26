@@ -68,12 +68,12 @@ def test_demo_mode_flag_off(materials_dir: Path, data_dir: Path) -> None:
         assert default_order.json()["demo"]["stateId"] == "partial"
         assert client.get("/api/orders/853933", params={"state": "partial"}).status_code == 200
 
-        for state_id in ("ready", "topup", "received"):
+        for state_id in ("partial_partial", "partial_paid"):
             response = client.get("/api/orders/853933", params={"state": state_id})
             assert response.status_code == 404
             assert response.json()["detail"]["code"] == "demo_disabled"
 
-        invoice = client.get("/api/orders/853933/invoice.pdf", params={"state": "ready"})
+        invoice = client.get("/api/orders/853933/invoice.pdf", params={"state": "partial_paid"})
         assert invoice.status_code == 404
         assert invoice.json()["detail"]["code"] == "demo_disabled"
 
@@ -84,20 +84,27 @@ def test_demo_mode_flag_off(materials_dir: Path, data_dir: Path) -> None:
 
 
 def test_default_state_override(materials_dir: Path, data_dir: Path) -> None:
-    settings = _settings(materials_dir, data_dir, default_state_id="ready")
+    settings = _settings(materials_dir, data_dir, default_state_id="partial_paid")
     with TestClient(create_app(settings=settings)) as client:
         config = client.get("/api/config").json()
-        assert config["defaultStateId"] == "ready"
+        assert config["defaultStateId"] == "partial_paid"
         assert config["demoMode"] is True
 
         order = client.get("/api/orders/853933").json()
-        assert order["processing"]["status"] == "offer_ready"
-        assert order["totals"]["evaluatedKopecks"] == 13_678_600
-        assert order["demo"] == {"stateId": "ready", "isDefault": True, "isDemo": True}
+        assert order["processing"]["status"] == "partial_offer"
+        assert order["payment"]["status"] == "paid"
+        assert order["totals"]["evaluatedKopecks"] == 13_178_600
+        assert order["demo"] == {
+            "stateId": "partial_paid",
+            "isDefault": True,
+            "isDemo": True,
+        }
 
         states = client.get("/api/demo/states").json()
-        assert states["default"] == "ready"
-        assert [state["id"] for state in states["states"] if state["isDefault"]] == ["ready"]
+        assert states["default"] == "partial_paid"
+        assert [state["id"] for state in states["states"] if state["isDefault"]] == [
+            "partial_paid"
+        ]
         assert states["states"][0]["isDefault"] is False
 
 
@@ -110,13 +117,13 @@ def test_unknown_default_state_override_fails_fast(materials_dir: Path, data_dir
 def test_settings_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DEMO_MODE", "false")
     monkeypatch.setenv("API_DOCS_ENABLED", "0")
-    monkeypatch.setenv("DEFAULT_STATE_ID", "topup")
+    monkeypatch.setenv("DEFAULT_STATE_ID", "partial_paid")
     monkeypatch.setenv("APP_NAME", "  Кабинет покупателя  ")
     monkeypatch.setenv("APP_REPO_URL", "https://example.com/repo")
     settings = Settings.from_env()
     assert settings.demo_mode is False
     assert settings.api_docs_enabled is False
-    assert settings.default_state_id == "topup"
+    assert settings.default_state_id == "partial_paid"
     assert settings.app_name == "Кабинет покупателя"
     assert settings.repo_url == "https://example.com/repo"
 

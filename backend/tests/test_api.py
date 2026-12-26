@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-STATE_IDS = ["received", "sourcing", "partial", "partial_paid", "ready", "topup", "paid"]
+from app.main import create_app
+
+STATE_IDS = ["partial", "partial_partial", "partial_paid"]
 SNAKE_CASE_LEAKS = (
     "matched_count",
     "total_count",
@@ -29,13 +32,9 @@ SNAKE_CASE_LEAKS = (
 )
 
 EXPECTED_SHAPES = {
-    "received": ("received", "not_billed", 0, 10),
-    "sourcing": ("sourcing", "not_billed", 4, 6),
     "partial": ("partial_offer", "unpaid", 9, 1),
+    "partial_partial": ("partial_offer", "partial", 9, 1),
     "partial_paid": ("partial_offer", "paid", 9, 1),
-    "ready": ("offer_ready", "unpaid", 10, 0),
-    "topup": ("offer_ready", "partial", 10, 0),
-    "paid": ("offer_ready", "paid", 10, 0),
 }
 
 
@@ -55,7 +54,7 @@ def test_demo_states_catalog(client: TestClient) -> None:
         assert state["title"]
         assert state["description"]
         assert state["totalCount"] == 10
-        assert state["hasInvoice"] is (state["id"] not in {"received", "sourcing"})
+        assert state["hasInvoice"] is True
         assert state["isDefault"] is (state["id"] == "partial")
         processing, payment, matched, _pending = EXPECTED_SHAPES[state["id"]]
         assert state["processingStatus"] == processing
@@ -160,25 +159,24 @@ def test_every_demo_state_is_served(client: TestClient, state_id: str) -> None:
     ) == payload["totals"]["evaluatedKopecks"]
 
     invoice = payload["payment"]["invoice"]
-    if state_id in {"received", "sourcing"}:
-        assert invoice is None
-    else:
-        assert invoice is not None
-        assert invoice["downloadUrl"] == f"/api/orders/853933/invoice.pdf?state={state_id}"
-        assert invoice["amountKopecks"] == payload["totals"]["evaluatedKopecks"]
-        assert invoice["dueKopecks"] == invoice["amountKopecks"] - invoice["paidKopecks"]
+    assert invoice is not None
+    assert invoice["downloadUrl"] == f"/api/orders/853933/invoice.pdf?state={state_id}"
+    assert invoice["amountKopecks"] == payload["totals"]["evaluatedKopecks"] == 13_178_600
+    assert invoice["dueKopecks"] == invoice["amountKopecks"] - invoice["paidKopecks"]
+    assert invoice["isFinal"] is False
 
 
-def test_topup_figures_via_api(client: TestClient) -> None:
-    payload = client.get("/api/orders/853933", params={"state": "topup"}).json()
+def test_partial_payment_figures_via_api(client: TestClient) -> None:
+    payload = client.get("/api/orders/853933", params={"state": "partial_partial"}).json()
     invoice = payload["payment"]["invoice"]
     assert payload["payment"]["status"] == "partial"
-    assert invoice["amountKopecks"] == 13_678_600
-    assert invoice["paidKopecks"] == 13_178_600
-    assert invoice["dueKopecks"] == 500_000
-    assert invoice["isFinal"] is True
-    assert invoice["filename"] == "invoice-DEMO-853933-topup.pdf"
-    assert payload["totals"]["isFinal"] is True
+    assert invoice["amountKopecks"] == 13_178_600
+    assert invoice["paidKopecks"] == 5_000_000
+    assert invoice["dueKopecks"] == 8_178_600
+    assert invoice["isFinal"] is False
+    assert invoice["filename"] == "invoice-DEMO-853933-partial.pdf"
+    assert payload["totals"]["isFinal"] is False
+    assert payload["totals"]["mayChange"] is True
 
 
 def test_unknown_order_returns_structured_404(client: TestClient) -> None:
@@ -225,10 +223,8 @@ def test_base_invoice_download_is_exact_original_pdf(
 @pytest.mark.parametrize(
     ("state_id", "filename"),
     [
-        ("partial_paid", "invoice-DEMO-853933-partial-paid.pdf"),
-        ("ready", "invoice-DEMO-853933-final.pdf"),
-        ("paid", "invoice-DEMO-853933-final-paid.pdf"),
-        ("topup", "invoice-DEMO-853933-topup.pdf"),
+        ("partial_partial", "invoice-DEMO-853933-partial.pdf"),
+        ("partial_paid", "invoice-DEMO-853933-paid.pdf"),
     ],
 )
 def test_demo_invoice_download_returns_matching_pdf(
@@ -243,13 +239,39 @@ def test_demo_invoice_download_returns_matching_pdf(
     assert response.content.startswith(b"%PDF-")
 
 
-@pytest.mark.parametrize("state_id", ["received", "sourcing"])
-def test_invoice_not_issued_returns_structured_404(client: TestClient, state_id: str) -> None:
-    response = client.get("/api/orders/853933/invoice.pdf", params={"state": state_id})
-    assert response.status_code == 404
-    assert response.json() == {
-        "detail": {"code": "invoice_not_issued", "message": "Счёт ещё не выставлен"}
-    }
+def test_invoice_not_issued_returns_structured_404(
+    materials_dir: Path, data_dir: Path, tmp_path: Path
+) -> None:
+    """Early states without an invoice are supported by data, even though demo data has none."""
+
+    data_copy = tmp_path / "data"
+    shutil.copytree(data_dir, data_copy)
+    path = data_copy / "demo_states.json"
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    raw["states"].append(
+        {
+            "id": "received",
+            "title": "Заявка получена",
+            "description": "Заявка поступила в обработку, подбор ещё не начался.",
+            "isDefault": False,
+            "processingStatus": "received",
+            "matchedItemIds": [],
+            "invoiceVariant": "none",
+            "paidKopecks": 0,
+        }
+    )
+    path.write_text(json.dumps(raw, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    app = create_app(materials_dir=materials_dir, data_dir=data_copy)
+    with TestClient(app) as custom_client:
+        order = custom_client.get("/api/orders/853933", params={"state": "received"})
+        assert order.status_code == 200
+        assert order.json()["payment"] == {"status": "not_billed", "invoice": None}
+        response = custom_client.get("/api/orders/853933/invoice.pdf", params={"state": "received"})
+        assert response.status_code == 404
+        assert response.json() == {
+            "detail": {"code": "invoice_not_issued", "message": "Счёт ещё не выставлен"}
+        }
 
 
 def test_openapi_and_docs_are_available(client: TestClient) -> None:

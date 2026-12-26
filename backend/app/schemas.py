@@ -42,7 +42,6 @@ class InvoiceVariantSource(CamelModel):
     file: str = ""
     download_name: str
     requires_base_items: bool = False
-    require_paid_equals_base: bool = False
 
 
 class InvoiceVariantsFile(CamelModel):
@@ -103,14 +102,6 @@ class OrderSource(CamelModel):
 # --------------------------------------------------------------------------
 
 
-class DemoMatch(CamelModel):
-    item_id: int
-    supplier_name: str
-    supplier_sku: str
-    unit_price_kopecks: int
-    shipping_eta: str
-
-
 class DemoStateSource(CamelModel):
     id: str
     title: str
@@ -124,7 +115,6 @@ class DemoStateSource(CamelModel):
 
 
 class DemoStatesFile(CamelModel):
-    demo_match: DemoMatch
     states: list[DemoStateSource]
 
 

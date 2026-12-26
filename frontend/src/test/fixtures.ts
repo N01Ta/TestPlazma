@@ -1,15 +1,7 @@
 import type { AppConfig, DemoStatesResponse, OrderResponse } from '../api/types'
 import raw from './fixtures/orders.json'
 
-export const STATE_IDS = [
-  'received',
-  'sourcing',
-  'partial',
-  'partial_paid',
-  'ready',
-  'topup',
-  'paid',
-] as const
+export const STATE_IDS = ['partial', 'partial_partial', 'partial_paid'] as const
 
 export type StateId = (typeof STATE_IDS)[number]
 

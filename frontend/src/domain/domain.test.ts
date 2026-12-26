@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { OrderResponse } from '../api/types'
+import type { OrderItem, OrderResponse } from '../api/types'
 import { getOrder, STATE_IDS } from '../test/fixtures'
 import { getItemsSummary } from './items'
 import { formatKopecks } from './money'
@@ -16,14 +16,84 @@ import { getTotalsCopy } from './totalsCopy'
 const NBSP = '\u00A0'
 const money = (kopecks: number) => formatKopecks(kopecks)
 
+function makePending(item: OrderItem): OrderItem {
+  return {
+    ...item,
+    status: 'pending',
+    supplierName: null,
+    supplierSku: null,
+    unitPriceKopecks: null,
+    lineTotalKopecks: null,
+    shippingEta: null,
+  }
+}
+
+/** Synthetic orders for lifecycle branches that are not part of the educational demo data. */
+function syntheticReceived(): OrderResponse {
+  const base = getOrder('partial')
+  return {
+    ...base,
+    processing: { status: 'received', matchedCount: 0, totalCount: 10, pendingCount: 10 },
+    payment: { status: 'not_billed', invoice: null },
+    items: base.items.map(makePending),
+    totals: {
+      evaluatedKopecks: 0,
+      matchedCount: 0,
+      totalCount: 10,
+      pendingCount: 10,
+      isFinal: false,
+      mayChange: true,
+    },
+    demo: { stateId: 'received', isDefault: false, isDemo: true },
+  }
+}
+
+function syntheticSourcing(): OrderResponse {
+  const base = getOrder('partial')
+  return {
+    ...base,
+    processing: { status: 'sourcing', matchedCount: 4, totalCount: 10, pendingCount: 6 },
+    payment: { status: 'not_billed', invoice: null },
+    items: base.items.map((item) => (item.id <= 4 ? item : makePending(item))),
+    totals: {
+      evaluatedKopecks: 5_473_400,
+      matchedCount: 4,
+      totalCount: 10,
+      pendingCount: 6,
+      isFinal: false,
+      mayChange: true,
+    },
+    demo: { stateId: 'sourcing', isDefault: false, isDemo: true },
+  }
+}
+
+function syntheticOfferReady(): OrderResponse {
+  const base = getOrder('partial')
+  const invoice = base.payment.invoice!
+  return {
+    ...base,
+    processing: { status: 'offer_ready', matchedCount: 10, totalCount: 10, pendingCount: 0 },
+    payment: { status: 'unpaid', invoice: { ...invoice, isFinal: true } },
+    totals: {
+      evaluatedKopecks: 13_178_600,
+      matchedCount: 10,
+      totalCount: 10,
+      pendingCount: 0,
+      isFinal: true,
+      mayChange: false,
+    },
+    demo: { stateId: 'ready', isDefault: false, isDemo: true },
+  }
+}
+
 describe('formatKopecks', () => {
   it('formats the base total and line amounts with non-breaking spaces', () => {
     expect(money(13_178_600)).toBe(`131${NBSP}786,00${NBSP}₽`)
-    expect(money(13_678_600)).toBe(`136${NBSP}786,00${NBSP}₽`)
     expect(money(203_800)).toBe(`2${NBSP}038,00${NBSP}₽`)
     expect(money(862_100)).toBe(`8${NBSP}621,00${NBSP}₽`)
     expect(money(90_500)).toBe(`905,00${NBSP}₽`)
-    expect(money(500_000)).toBe(`5${NBSP}000,00${NBSP}₽`)
+    expect(money(5_000_000)).toBe(`50${NBSP}000,00${NBSP}₽`)
+    expect(money(8_178_600)).toBe(`81${NBSP}786,00${NBSP}₽`)
   })
 
   it('rejects fractional kopecks instead of silently rounding floats', () => {
@@ -76,27 +146,22 @@ describe('pluralRu and ranges', () => {
 
 describe('shipping helpers', () => {
   it('groups matched positions by their exact ETA and separates pending ones', () => {
-    expect(summarizeShipping(getOrder('partial').items)).toEqual({
-      groups: [
-        { eta: '2-3 рабочих дня после оплаты', count: 7 },
-        { eta: '5-7 рабочих дней после оплаты', count: 2 },
-      ],
-      pendingIds: [10],
-    })
-    expect(summarizeShipping(getOrder('ready').items)).toEqual({
-      groups: [
-        { eta: '2-3 рабочих дня после оплаты', count: 7 },
-        { eta: '5-7 рабочих дней после оплаты', count: 3 },
-      ],
-      pendingIds: [],
-    })
-    expect(summarizeShipping(getOrder('sourcing').items)).toEqual({
-      groups: [{ eta: '2-3 рабочих дня после оплаты', count: 4 }],
-      pendingIds: [5, 6, 7, 8, 9, 10],
-    })
-    expect(summarizeShipping(getOrder('received').items)).toEqual({
+    for (const stateId of STATE_IDS) {
+      expect(summarizeShipping(getOrder(stateId).items)).toEqual({
+        groups: [
+          { eta: '2-3 рабочих дня после оплаты', count: 7 },
+          { eta: '5-7 рабочих дней после оплаты', count: 2 },
+        ],
+        pendingIds: [10],
+      })
+    }
+    expect(summarizeShipping(syntheticReceived().items)).toEqual({
       groups: [],
       pendingIds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+    })
+    expect(summarizeShipping(syntheticSourcing().items)).toEqual({
+      groups: [{ eta: '2-3 рабочих дня после оплаты', count: 4 }],
+      pendingIds: [5, 6, 7, 8, 9, 10],
     })
   })
 
@@ -114,7 +179,7 @@ describe('shipping helpers', () => {
   })
 })
 
-describe('scenario copy for all seven states', () => {
+describe('scenario copy for demo states', () => {
   it('describes the base state exactly', () => {
     const order = getOrder('partial')
     const copy = getScenarioCopy(order)
@@ -131,10 +196,10 @@ describe('scenario copy for all seven states', () => {
     expect(copy.afterPaymentIntro).toBe('Отгрузка начнётся после оплаты счёта. Сроки по позициям:')
   })
 
-  it('covers every state with a non-empty headline, summary and action', () => {
+  it('covers every demo state with a non-empty headline, summary and action', () => {
     for (const stateId of STATE_IDS) {
       const copy = getScenarioCopy(getOrder(stateId))
-      expect(copy.headline.length).toBeGreaterThan(3)
+      expect(copy.headline).toBe('Счёт готов, подбор продолжается')
       expect(copy.summary.length).toBeGreaterThan(20)
       expect(copy.actionTitle.length).toBeGreaterThan(3)
       expect(copy.actionText.length).toBeGreaterThan(10)
@@ -142,22 +207,21 @@ describe('scenario copy for all seven states', () => {
     }
   })
 
-  it('shows empty-invoice copy only before an invoice exists', () => {
-    const received = getScenarioCopy(getOrder('received'))
-    expect(received.headline).toBe('Заявка получена')
-    expect(received.actionKind).toBe('none')
-    expect(received.slipEmptyCaption).toContain('Счёт появится')
-
-    const sourcing = getScenarioCopy(getOrder('sourcing'))
-    expect(sourcing.headline).toBe('Подбираем товары')
-    expect(sourcing.summary).toContain('Уже подобрано 4 из 10 позиций')
-    expect(sourcing.actionKind).toBe('none')
-    expect(sourcing.slipEmptyCaption).toContain('Подобрано 4 из 10 позиций')
+  it('describes partial payment while sourcing continues', () => {
+    const copy = getScenarioCopy(getOrder('partial_partial'))
+    expect(copy.summary).toBe(
+      `Счёт на ${money(13_178_600)} оплачен частично: ${money(5_000_000)} из ${money(13_178_600)}. Последняя позиция ещё в подборе — итог может измениться.`,
+    )
+    expect(copy.actionKind).toBe('optional')
+    expect(copy.actionTitle).toBe(`Доплатите ${money(8_178_600)}`)
+    expect(copy.actionText).toBe(
+      'Или дождитесь, пока подберут последнюю позицию: тогда итог и сумма к доплате обновятся.',
+    )
+    expect(copy.afterPaymentIntro).toBe('Отгрузка начнётся после полной оплаты счёта. Сроки по позициям:')
   })
 
   it('separates payment from processing in partial_paid', () => {
-    const order = getOrder('partial_paid')
-    const copy = getScenarioCopy(order)
+    const copy = getScenarioCopy(getOrder('partial_paid'))
     expect(copy.headline).toBe('Счёт готов, подбор продолжается')
     expect(copy.summary).toBe(
       `Счёт на ${money(13_178_600)} оплачен, но одна позиция ещё в подборе. Когда цена последней позиции появится, итог увеличится — понадобится доплата.`,
@@ -166,35 +230,25 @@ describe('scenario copy for all seven states', () => {
     expect(copy.afterPaymentIntro).toBe('Счёт на подобранные позиции оплачен. Сроки по ним:')
   })
 
-  it('asks to pay the final invoice in ready', () => {
-    const copy = getScenarioCopy(getOrder('ready'))
-    expect(copy.headline).toBe('Предложение готово')
-    expect(copy.summary).toBe(
-      `Все 10 позиций подобраны. Итог окончательный — ${money(13_678_600)}. Счёт готов к оплате.`,
-    )
-    expect(copy.actionKind).toBe('required')
-    expect(copy.actionTitle).toBe('Оплатите счёт')
-    expect(copy.actionText).toBe('После оплаты передадим заказ на отгрузку.')
-  })
+  it('keeps copy for lifecycle branches that can be enabled with data only', () => {
+    const received = getScenarioCopy(syntheticReceived())
+    expect(received.headline).toBe('Заявка получена')
+    expect(received.actionKind).toBe('none')
+    expect(received.slipEmptyCaption).toContain('Счёт появится')
 
-  it('asks for the exact top-up amount in topup', () => {
-    const copy = getScenarioCopy(getOrder('topup'))
-    expect(copy.actionKind).toBe('required')
-    expect(copy.actionTitle).toBe(`Доплатите ${money(500_000)}`)
-    expect(copy.summary).toBe(
-      `Все 10 позиций подобраны. Счёт оплачен частично: ${money(13_178_600)} из ${money(13_678_600)} — осталось доплатить ${money(500_000)}.`,
-    )
-    expect(copy.actionText).toBe('После доплаты передадим заказ на отгрузку.')
-    expect(copy.afterPaymentIntro).toBe('Отгрузка начнётся после доплаты. Сроки по позициям:')
-  })
+    const sourcing = getScenarioCopy(syntheticSourcing())
+    expect(sourcing.headline).toBe('Подбираем товары')
+    expect(sourcing.summary).toContain('Уже подобрано 4 из 10 позиций')
+    expect(sourcing.actionKind).toBe('none')
 
-  it('confirms payment and handover in paid', () => {
-    const copy = getScenarioCopy(getOrder('paid'))
-    expect(copy.actionKind).toBe('none')
-    expect(copy.summary).toBe(
-      `Все 10 позиций подобраны, счёт на ${money(13_678_600)} оплачен. Заказ передан на отгрузку — сроки по позициям ниже.`,
+    const ready = getScenarioCopy(syntheticOfferReady())
+    expect(ready.headline).toBe('Предложение готово')
+    expect(ready.summary).toBe(
+      `Все 10 позиций подобраны. Итог окончательный — ${money(13_178_600)}. Счёт готов к оплате.`,
     )
-    expect(copy.afterPaymentIntro).toBe('Счёт оплачен — заказ передан на отгрузку. Сроки по позициям:')
+    expect(ready.actionKind).toBe('required')
+    expect(ready.actionTitle).toBe('Оплатите счёт')
+    expect(ready.actionText).toBe('После оплаты передадим заказ на отгрузку.')
   })
 
   it('falls back gracefully for combinations missing from demo data', () => {
@@ -211,59 +265,46 @@ describe('scenario copy for all seven states', () => {
 
 describe('slip and progress helpers', () => {
   it('builds the amount caption and payment detail', () => {
-    expect(getSlipTotalCaption(getOrder('partial'))).toBe(
-      'Итог по 9 подобранным позициям из 10 · может измениться',
-    )
-    expect(getSlipTotalCaption(getOrder('partial_paid'))).toBe(
-      'Итог по 9 подобранным позициям из 10 · может измениться',
-    )
-    expect(getSlipTotalCaption(getOrder('ready'))).toBe(
+    for (const stateId of STATE_IDS) {
+      expect(getSlipTotalCaption(getOrder(stateId))).toBe(
+        'Итог по 9 подобранным позициям из 10 · может измениться',
+      )
+    }
+    expect(getSlipTotalCaption(syntheticReceived())).toBeNull()
+    expect(getSlipTotalCaption(syntheticOfferReady())).toBe(
       'Итог окончательный · все позиции подобраны',
     )
-    expect(getSlipTotalCaption(getOrder('topup'))).toBe(
-      'Итог окончательный · все позиции подобраны',
-    )
-    expect(getSlipTotalCaption(getOrder('received'))).toBeNull()
-    expect(getSlipTotalCaption(getOrder('sourcing'))).toBeNull()
 
     expect(getPaymentDetail(getOrder('partial'))).toBeNull()
-    expect(getPaymentDetail(getOrder('ready'))).toBeNull()
-    expect(getPaymentDetail(getOrder('paid'))).toBeNull()
-    expect(getPaymentDetail(getOrder('topup'))).toBe(
-      `Оплачено ${money(13_178_600)} · осталось доплатить ${money(500_000)}`,
+    expect(getPaymentDetail(getOrder('partial_paid'))).toBeNull()
+    expect(getPaymentDetail(getOrder('partial_partial'))).toBe(
+      `Оплачено ${money(5_000_000)} · осталось доплатить ${money(8_178_600)}`,
     )
   })
 
   it('maps processing status to the three-step progression', () => {
-    expect(getProgressSteps(getOrder('received')).map((step) => step.state)).toEqual([
+    for (const stateId of STATE_IDS) {
+      const steps = getProgressSteps(getOrder(stateId))
+      expect(steps.map((step) => step.state)).toEqual(['done', 'current', 'pending'])
+      expect(steps[1].caption).toBe(
+        'Подобрано 9 из 10 позиций, счёт на подобранные позиции уже готов.',
+      )
+      expect(steps[2].caption).toBe('Когда подберём все позиции, итог станет окончательным.')
+      expect(steps.map((step) => step.stateWord)).toEqual(['пройдено', 'сейчас', 'далее'])
+    }
+
+    expect(getProgressSteps(syntheticReceived()).map((step) => step.state)).toEqual([
       'current',
       'pending',
       'pending',
     ])
-    const sourcing = getProgressSteps(getOrder('sourcing'))
+    const sourcing = getProgressSteps(syntheticSourcing())
     expect(sourcing.map((step) => step.state)).toEqual(['done', 'current', 'pending'])
-    expect(sourcing[1].caption).toContain('Подобрано 4 из 10 позиций')
+    expect(sourcing[1].caption).toBe('Подобрано 4 из 10 позиций, счёт ещё не выставлен.')
 
-    const partial = getProgressSteps(getOrder('partial'))
-    expect(partial.map((step) => step.state)).toEqual(['done', 'current', 'pending'])
-    expect(partial[1].caption).toBe('Подобрано 9 из 10 позиций, счёт на подобранные позиции уже готов.')
-    expect(partial[2].caption).toBe('Когда подберём все позиции, итог станет окончательным.')
-    expect(partial.map((step) => step.stateWord)).toEqual(['пройдено', 'сейчас', 'далее'])
-
-    for (const stateId of ['ready', 'topup', 'paid'] as const) {
-      expect(getProgressSteps(getOrder(stateId)).map((step) => step.state)).toEqual([
-        'done',
-        'done',
-        'done',
-      ])
-    }
-    expect(getProgressSteps(getOrder('ready'))[2].caption).toBe(
-      'Итог окончательный, счёт готов к оплате.',
-    )
-    expect(getProgressSteps(getOrder('topup'))[2].caption).toBe(
-      'Итог окончательный, осталось доплатить счёт.',
-    )
-    expect(getProgressSteps(getOrder('paid'))[2].caption).toBe('Итог окончательный, счёт оплачен.')
+    const ready = getProgressSteps(syntheticOfferReady())
+    expect(ready.map((step) => step.state)).toEqual(['done', 'done', 'done'])
+    expect(ready[2].caption).toBe('Итог окончательный, счёт готов к оплате.')
   })
 })
 
@@ -282,8 +323,19 @@ describe('totals copy', () => {
     expect(totals.caption).toBe('Счёт выставлен на подобранные позиции · итог может измениться')
   })
 
+  it('keeps the same preliminary total for every payment state of the base data', () => {
+    for (const stateId of STATE_IDS) {
+      const totals = getTotalsCopy(getOrder(stateId))
+      expect(totals.lead).toBe('В итог вошли 9 из 10 позиций.')
+      expect(totals.label).toBe('Итог по 9 подобранным позициям')
+      expect(totals.value).toBe(money(13_178_600))
+      expect(totals.caption).toBe('Счёт выставлен на подобранные позиции · итог может измениться')
+      expect(totals.note).toContain('Когда товар подберут, сумма увеличится, а счёт обновится.')
+    }
+  })
+
   it('never shows a zero total for received', () => {
-    const totals = getTotalsCopy(getOrder('received'))
+    const totals = getTotalsCopy(syntheticReceived())
     expect(totals.value).toBeNull()
     expect(totals.emptyText).toBe('Пока не сформирован')
     expect(totals.label).toBe('Итог')
@@ -294,7 +346,7 @@ describe('totals copy', () => {
   })
 
   it('shows a preliminary sum before the first invoice', () => {
-    const totals = getTotalsCopy(getOrder('sourcing'))
+    const totals = getTotalsCopy(syntheticSourcing())
     expect(totals.lead).toBe('В итог вошли 4 из 10 позиций.')
     expect(totals.note).toContain('Позиции 5–10 ждут подбора')
     expect(totals.equation).toBe(
@@ -305,28 +357,22 @@ describe('totals copy', () => {
     expect(totals.caption).toBe('Предварительная сумма · счёт ещё не выставлен')
   })
 
-  it('marks the total as final once every position is matched', () => {
-    for (const stateId of ['ready', 'topup', 'paid'] as const) {
-      const totals = getTotalsCopy(getOrder(stateId))
-      expect(totals.lead).toBe('В итог вошли все 10 позиций.')
-      expect(totals.note).toBe(
-        'Все позиции подобраны: сумма окончательная и больше не изменится.',
-      )
-      expect(totals.equation).toBe(
-        '10 позиций в итоге + 0 позиций в подборе = 10 позиций в заявке',
-      )
-      expect(totals.label).toBe('Итог по всем 10 позициям')
-      expect(totals.value).toBe(money(13_678_600))
-      expect(totals.caption).toBe('Итог окончательный · все позиции подобраны')
-    }
+  it('marks the total as final in the offer_ready branch', () => {
+    const totals = getTotalsCopy(syntheticOfferReady())
+    expect(totals.lead).toBe('В итог вошли все 10 позиций.')
+    expect(totals.note).toBe('Все позиции подобраны: сумма окончательная и больше не изменится.')
+    expect(totals.label).toBe('Итог по всем 10 позициям')
+    expect(totals.value).toBe(money(13_178_600))
+    expect(totals.caption).toBe('Итог окончательный · все позиции подобраны')
   })
 })
 
 describe('items summary', () => {
-  it('summarises counts for each state', () => {
-    expect(getItemsSummary(getOrder('partial'))).toBe('10 позиций · 9 подобрано · 1 ждёт подбора')
-    expect(getItemsSummary(getOrder('sourcing'))).toBe('10 позиций · 4 подобраны · 6 ждут подбора')
-    expect(getItemsSummary(getOrder('received'))).toBe('10 позиций · 10 ждут подбора')
-    expect(getItemsSummary(getOrder('ready'))).toBe('10 позиций · все подобраны')
+  it('summarises counts for the demo states', () => {
+    for (const stateId of STATE_IDS) {
+      expect(getItemsSummary(getOrder(stateId))).toBe('10 позиций · 9 подобрано · 1 ждёт подбора')
+    }
+    expect(getItemsSummary(syntheticSourcing())).toBe('10 позиций · 4 подобраны · 6 ждут подбора')
+    expect(getItemsSummary(syntheticReceived())).toBe('10 позиций · 10 ждут подбора')
   })
 })

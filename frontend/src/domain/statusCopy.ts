@@ -87,6 +87,17 @@ export function getScenarioCopy(order: OrderResponse): ScenarioCopy {
         afterPaymentIntro: 'Счёт на подобранные позиции оплачен. Сроки по ним:',
       }
     }
+    if (payment === 'partial' && invoice) {
+      return {
+        headline: PROCESSING_LABELS.partial_offer,
+        summary: `Счёт на ${amount} оплачен частично: ${formatKopecks(invoice.paidKopecks, currency)} из ${amount}. ${pendingClause(pending)} — итог может измениться.`,
+        actionKind: 'optional',
+        actionTitle: `Доплатите ${formatKopecks(invoice.dueKopecks, currency)}`,
+        actionText: `Или дождитесь, пока подберут ${pending === 1 ? 'последнюю позицию' : 'оставшиеся позиции'}: тогда итог и сумма к доплате обновятся.`,
+        slipEmptyCaption: null,
+        afterPaymentIntro: 'Отгрузка начнётся после полной оплаты счёта. Сроки по позициям:',
+      }
+    }
     if (invoice) {
       return {
         headline: PROCESSING_LABELS.partial_offer,

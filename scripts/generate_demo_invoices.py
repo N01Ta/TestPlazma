@@ -6,10 +6,10 @@ Every invoice variant with "source": "data" gets its own deterministic PDF:
 
   * the invoice number, file paths and download names come from
     backend/data/invoice_variants.json (templates with {invoiceNumber});
-  * positions and totals are derived from materials/order.json and
-    backend/data/demo_states.json (base matched items + demoMatch);
-  * the paid amount is taken from the first zero-paid state that uses the
-    variant, otherwise from the first state that uses it (e.g. final_topup).
+  * positions and totals are derived strictly from materials/order.json:
+    only positions that are matched there are included, nothing is invented;
+  * the paid amount is taken from the demo state that uses the variant
+    (backend/data/demo_states.json).
 
 Run from the repository root:
 
@@ -91,7 +91,7 @@ def format_template(template: str, invoice_number: str, order_number: str) -> st
     )
 
 
-def load_demo_data() -> tuple[dict, dict, dict, int, int]:
+def load_demo_data() -> tuple[dict, dict, dict, int]:
     order = json.loads((MATERIALS_DIR / "order.json").read_text(encoding="utf-8"))
     demo = json.loads((DATA_DIR / "demo_states.json").read_text(encoding="utf-8"))
     variants = json.loads((DATA_DIR / "invoice_variants.json").read_text(encoding="utf-8"))[
@@ -106,48 +106,32 @@ def load_demo_data() -> tuple[dict, dict, dict, int, int]:
         raise SystemExit(
             f"Сумма подобранных позиций {base_total} != totalKopecks={order['totalKopecks']}"
         )
-    return order, demo, variants, base_total, len(order["items"])
+    return order, demo, variants, len(order["items"])
 
 
-def build_items(order: dict, demo: dict, matched_ids: set[int]) -> list[dict]:
-    """Invoice lines for the given matched item ids (base matches + demoMatch)."""
+def build_items(order: dict, matched_ids: set[int]) -> list[dict]:
+    """Invoice lines strictly from materials/order.json (only matched positions)."""
 
-    match = demo["demoMatch"]
-    match_id = int(match["itemId"])
     items: list[dict] = []
     for source in order["items"]:
         if source["id"] not in matched_ids:
             continue
-        if source["status"] == "matched":
-            items.append(
-                {
-                    "id": source["id"],
-                    "supplierName": source["supplierName"],
-                    "supplierSku": source["supplierSku"],
-                    "quantity": source["quantity"],
-                    "unit": source["unit"],
-                    "unitPriceKopecks": source["unitPriceKopecks"],
-                    "lineTotalKopecks": source["lineTotalKopecks"],
-                }
-            )
-        elif source["id"] == match_id:
-            line_total = source["quantity"] * int(match["unitPriceKopecks"])
-            items.append(
-                {
-                    "id": source["id"],
-                    "supplierName": match["supplierName"],
-                    "supplierSku": match["supplierSku"],
-                    "quantity": source["quantity"],
-                    "unit": source["unit"],
-                    "unitPriceKopecks": int(match["unitPriceKopecks"]),
-                    "lineTotalKopecks": line_total,
-                }
-            )
-        else:
+        if source["status"] != "matched":
             raise SystemExit(
-                f"Нет данных подбора для позиции {source['id']} "
-                "(демо-счёт можно собрать только из базовых подборов и demoMatch)"
+                f"Позиция {source['id']} ожидает подбора в materials/order.json: "
+                "для неё нет данных, чтобы включить её в счёт"
             )
+        items.append(
+            {
+                "id": source["id"],
+                "supplierName": source["supplierName"],
+                "supplierSku": source["supplierSku"],
+                "quantity": source["quantity"],
+                "unit": source["unit"],
+                "unitPriceKopecks": source["unitPriceKopecks"],
+                "lineTotalKopecks": source["lineTotalKopecks"],
+            }
+        )
     if not items:
         raise SystemExit("Демо-счёт не может быть пустым: не выбрано ни одной позиции")
     return items
@@ -250,7 +234,6 @@ def styles() -> dict[str, ParagraphStyle]:
 def build_document(
     path: Path,
     order: dict,
-    demo: dict,
     items: list[dict],
     total: int,
     paid_kopecks: int,
@@ -262,25 +245,16 @@ def build_document(
     due = total - paid_kopecks
     matched_count = len(items)
     positions_word = plural_ru(matched_count, ("позиция", "позиции", "позиций"))
-    match = demo["demoMatch"]
-    demo_item_included = any(int(item["id"]) == int(match["itemId"]) for item in items)
     if matched_count == total_positions:
         subtitle_tail = f"все {matched_count} {positions_word} подобраны (учебный сценарий)"
     else:
         subtitle_tail = (
             f"подобранные позиции ({matched_count} из {total_positions}), учебный сценарий"
         )
-    if demo_item_included:
-        demo_note = (
-            f"Демо-сценарий: все {matched_count} {positions_word} подобраны. "
-            f"Позиция {match['itemId']} ({match['supplierSku']}) и её цена — учебные, "
-            "добавлены только для демонстрации состояния «Предложение готово»."
-        )
-    else:
-        demo_note = (
-            f"Демо-сценарий: счёт на подобранные позиции ({matched_count} из {total_positions}); "
-            "статус оплаты — учебный, документ не для реальных платежей."
-        )
+    demo_note = (
+        f"Демо-сценарий: счёт на подобранные позиции ({matched_count} из {total_positions}); "
+        "статус оплаты — учебный, документ не для реальных платежей."
+    )
 
     page_w, _page_h = A4
     margin_x = 40
@@ -422,7 +396,7 @@ def build_document(
         ]
         payment_note = (
             "Документ учебный, не для реальных платежей. Статус оплаты: оплачено частично — "
-            f"счёт на {rub(paid_kopecks)} руб. оплачен, осталось доплатить {rub(due)} руб."
+            f"оплачено {rub(paid_kopecks)} руб., осталось доплатить {rub(due)} руб."
         )
 
     notes_block = [
@@ -460,7 +434,7 @@ def build_document(
 
 def generate_all(out_dir: Path | None = None) -> list[Path]:
     register_fonts()
-    order, demo, variants, base_total, total_positions = load_demo_data()
+    order, demo, variants, total_positions = load_demo_data()
     invoice_number = order["invoice"]["number"]
     order_number = order["number"]
     produced: list[Path] = []
@@ -471,26 +445,24 @@ def generate_all(out_dir: Path | None = None) -> list[Path]:
         using_states = [s for s in demo["states"] if s.get("invoiceVariant") == variant]
         if not using_states:
             raise SystemExit(f"Вариант счёта {variant!r} не используется ни одним демо-состоянием")
-        # Prefer the unpaid snapshot for "invoice issued" PDFs; otherwise take the first state.
-        picked = next(
-            (s for s in using_states if int(s.get("paidKopecks", 0)) == 0), using_states[0]
-        )
+        paid_values = {int(s.get("paidKopecks", 0)) for s in using_states}
+        if len(paid_values) != 1:
+            raise SystemExit(
+                f"Вариант {variant!r} используется состояниями с разной оплатой: {sorted(paid_values)}"
+            )
+        picked = using_states[0]
         matched_ids = {int(item_id) for item_id in picked.get("matchedItemIds", [])}
-        items = build_items(order, demo, matched_ids)
+        items = build_items(order, matched_ids)
         total = sum(item["lineTotalKopecks"] for item in items)
         paid = int(picked.get("paidKopecks", 0))
         if not (0 <= paid <= total):
             raise SystemExit(f"Вариант {variant!r}: paidKopecks={paid} вне диапазона 0..{total}")
-        if spec.get("requirePaidEqualsBase") and paid != base_total:
-            raise SystemExit(
-                f"Вариант {variant!r}: ожидается оплата базового счёта {base_total}, получено {paid}"
-            )
 
         target = DATA_DIR / format_template(spec["file"], invoice_number, order_number)
         if out_dir is not None:
             target = out_dir / target.name
         target.parent.mkdir(parents=True, exist_ok=True)
-        build_document(target, order, demo, items, total, paid, total_positions)
+        build_document(target, order, items, total, paid, total_positions)
         produced.append(target)
     return produced
 

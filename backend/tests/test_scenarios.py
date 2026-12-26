@@ -19,93 +19,27 @@ from app.domain.errors import (
 from app.domain.scenarios import OrderService
 from app.schemas import ItemStatus, PaymentStatus, ProcessingStatus
 
-STATE_ORDER = [
-    "received",
-    "sourcing",
-    "partial",
-    "partial_paid",
-    "ready",
-    "topup",
-    "paid",
-]
+STATE_ORDER = ["partial", "partial_partial", "partial_paid"]
+BASE_ITEMS = [1, 2, 3, 4, 5, 6, 7, 8, 9]
 
 EXPECTED = {
-    "received": {
-        "processing": ProcessingStatus.RECEIVED,
-        "payment": PaymentStatus.NOT_BILLED,
-        "matched": 0,
-        "pending": 10,
-        "evaluated": 0,
-        "invoice": None,
-        "paid": 0,
-        "due": 0,
-        "final": False,
-    },
-    "sourcing": {
-        "processing": ProcessingStatus.SOURCING,
-        "payment": PaymentStatus.NOT_BILLED,
-        "matched": 4,
-        "pending": 6,
-        "evaluated": 5_473_400,
-        "invoice": None,
-        "paid": 0,
-        "due": 0,
-        "final": False,
-    },
     "partial": {
-        "processing": ProcessingStatus.PARTIAL_OFFER,
         "payment": PaymentStatus.UNPAID,
-        "matched": 9,
-        "pending": 1,
-        "evaluated": 13_178_600,
-        "invoice": 13_178_600,
         "paid": 0,
         "due": 13_178_600,
-        "final": False,
+        "filename": "invoice-DEMO-853933.pdf",
+    },
+    "partial_partial": {
+        "payment": PaymentStatus.PARTIAL,
+        "paid": 5_000_000,
+        "due": 8_178_600,
+        "filename": "invoice-DEMO-853933-partial.pdf",
     },
     "partial_paid": {
-        "processing": ProcessingStatus.PARTIAL_OFFER,
         "payment": PaymentStatus.PAID,
-        "matched": 9,
-        "pending": 1,
-        "evaluated": 13_178_600,
-        "invoice": 13_178_600,
         "paid": 13_178_600,
         "due": 0,
-        "final": False,
-    },
-    "ready": {
-        "processing": ProcessingStatus.OFFER_READY,
-        "payment": PaymentStatus.UNPAID,
-        "matched": 10,
-        "pending": 0,
-        "evaluated": 13_678_600,
-        "invoice": 13_678_600,
-        "paid": 0,
-        "due": 13_678_600,
-        "final": True,
-    },
-    "topup": {
-        "processing": ProcessingStatus.OFFER_READY,
-        "payment": PaymentStatus.PARTIAL,
-        "matched": 10,
-        "pending": 0,
-        "evaluated": 13_678_600,
-        "invoice": 13_678_600,
-        "paid": 13_178_600,
-        "due": 500_000,
-        "final": True,
-    },
-    "paid": {
-        "processing": ProcessingStatus.OFFER_READY,
-        "payment": PaymentStatus.PAID,
-        "matched": 10,
-        "pending": 0,
-        "evaluated": 13_678_600,
-        "invoice": 13_678_600,
-        "paid": 13_678_600,
-        "due": 0,
-        "final": True,
+        "filename": "invoice-DEMO-853933-paid.pdf",
     },
 }
 
@@ -126,14 +60,12 @@ def test_demo_state_catalog(service: OrderService) -> None:
     assert [state.id for state in listing.states] == STATE_ORDER
     assert [state.id for state in listing.states if state.is_default] == ["partial"]
 
-    by_id = {state.id: state for state in listing.states}
-    assert by_id["received"].has_invoice is False
-    assert by_id["sourcing"].has_invoice is False
-    assert all(by_id[state_id].has_invoice for state_id in STATE_ORDER[2:])
-    assert all(state.title and state.description for state in listing.states)
-    assert by_id["sourcing"].matched_count == 4
-    assert by_id["partial"].matched_count == 9
-    assert by_id["ready"].matched_count == 10
+    for state in listing.states:
+        assert state.title and state.description
+        assert state.has_invoice is True
+        assert state.processing_status == ProcessingStatus.PARTIAL_OFFER
+        assert state.matched_count == 9
+        assert state.total_count == 10
 
 
 @pytest.mark.parametrize("state_id", STATE_ORDER)
@@ -141,17 +73,17 @@ def test_every_state_satisfies_expected_invariants(service: OrderService, state_
     expected = EXPECTED[state_id]
     order = service.get_order("853933", state_id)
 
-    assert order.processing.status == expected["processing"]
+    assert order.processing.status == ProcessingStatus.PARTIAL_OFFER
     assert order.payment.status == expected["payment"]
-    assert order.processing.matched_count == expected["matched"]
-    assert order.processing.pending_count == expected["pending"]
-    assert order.totals.matched_count == expected["matched"]
-    assert order.totals.pending_count == expected["pending"]
-    assert order.totals.total_count == 10
+    assert order.processing.matched_count == 9
+    assert order.processing.pending_count == 1
     assert order.processing.total_count == 10
-    assert order.totals.evaluated_kopecks == expected["evaluated"]
-    assert order.totals.is_final is expected["final"]
-    assert order.totals.may_change is (expected["pending"] > 0)
+    assert order.totals.matched_count == 9
+    assert order.totals.pending_count == 1
+    assert order.totals.total_count == 10
+    assert order.totals.evaluated_kopecks == 13_178_600
+    assert order.totals.is_final is False
+    assert order.totals.may_change is True
 
     # Totals are always derived from the visible rows.
     matched_sum = sum(
@@ -161,28 +93,28 @@ def test_every_state_satisfies_expected_invariants(service: OrderService, state_
 
     # Pending rows never carry prices, sums or dates and are excluded from the total.
     pending_items = [item for item in order.items if item.status == ItemStatus.PENDING]
-    assert len(pending_items) == expected["pending"]
+    assert [item.id for item in pending_items] == [10]
     for item in pending_items:
+        assert item.client_name == "Тройник DN160/110 45°"
+        assert item.quantity == 4
+        assert item.unit == "шт."
         assert item.supplier_name is None
         assert item.supplier_sku is None
         assert item.unit_price_kopecks is None
         assert item.line_total_kopecks is None
         assert item.shipping_eta is None
-        assert item.quantity > 0 and item.client_name
 
     invoice = order.payment.invoice
-    if expected["invoice"] is None:
-        assert invoice is None
-    else:
-        assert invoice is not None
-        assert invoice.number == "DEMO-853933"
-        assert invoice.amount_kopecks == expected["invoice"]
-        assert invoice.paid_kopecks == expected["paid"]
-        assert invoice.due_kopecks == expected["due"]
-        assert invoice.is_final is expected["final"]
-        assert invoice.is_training is True
-        assert invoice.note == "Учебный счёт. Не для реальных платежей."
-        assert invoice.download_url == f"/api/orders/853933/invoice.pdf?state={state_id}"
+    assert invoice is not None
+    assert invoice.number == "DEMO-853933"
+    assert invoice.amount_kopecks == 13_178_600
+    assert invoice.paid_kopecks == expected["paid"]
+    assert invoice.due_kopecks == expected["due"]
+    assert invoice.is_final is False
+    assert invoice.is_training is True
+    assert invoice.note == "Учебный счёт. Не для реальных платежей."
+    assert invoice.filename == expected["filename"]
+    assert invoice.download_url == f"/api/orders/853933/invoice.pdf?state={state_id}"
 
     assert order.demo.state_id == state_id
     assert order.demo.is_demo is True
@@ -222,47 +154,26 @@ def test_base_state_repeats_source_materials_exactly(
     assert payload["payment"]["invoice"]["amountKopecks"] == raw["totalKopecks"]
 
 
-def test_sourcing_state_matches_only_first_four_positions(service: OrderService) -> None:
-    order = service.get_order("853933", "sourcing")
-    matched_ids = [item.id for item in order.items if item.status == ItemStatus.MATCHED]
-    assert matched_ids == [1, 2, 3, 4]
-    assert [item.id for item in order.items if item.status == ItemStatus.PENDING] == [
-        5,
-        6,
-        7,
-        8,
-        9,
-        10,
-    ]
-    assert order.totals.evaluated_kopecks == 5_473_400
+def test_no_invented_goods_in_any_state(service: OrderService) -> None:
+    """Every matched row in every demo state must come verbatim from materials/order.json."""
 
-
-def test_demo_match_is_used_only_in_final_states(service: OrderService) -> None:
+    raw_items = {item.id: item for item in service.materials.order.items}
     for state_id in STATE_ORDER:
         order = service.get_order("853933", state_id)
-        item10 = order.items[9]
-        assert item10.id == 10
-        assert item10.client_name == "Тройник DN160/110 45°"
-        assert item10.quantity == 4
-        assert item10.unit == "шт."
-        if state_id in {"ready", "topup", "paid"}:
-            assert item10.status == ItemStatus.MATCHED
-            assert item10.supplier_name == "Тройник ПВХ для наружной канализации DN160/110, 45°"
-            assert item10.supplier_sku == "DEMO-010"
-            assert item10.unit_price_kopecks == 125_000
-            assert item10.line_total_kopecks == 500_000
-            assert item10.shipping_eta == "5-7 рабочих дней после оплаты"
-        else:
-            assert item10.status == ItemStatus.PENDING
-            assert item10.supplier_name is None
-            assert item10.unit_price_kopecks is None
-
-
-def test_final_total_is_base_plus_demo_position(service: OrderService) -> None:
-    assert 13_178_600 + 500_000 == 13_678_600
-    assert service.get_order("853933", "ready").totals.evaluated_kopecks == 13_678_600
-    assert service.get_order("853933", "topup").payment.invoice is not None
-    assert service.get_order("853933", "topup").payment.invoice.due_kopecks == 500_000
+        matched = [item for item in order.items if item.status == ItemStatus.MATCHED]
+        assert [item.id for item in matched] == BASE_ITEMS
+        for item in matched:
+            source = raw_items[item.id]
+            assert item.client_name == source.client_name
+            assert item.supplier_name == source.supplier_name
+            assert item.supplier_sku == source.supplier_sku
+            assert item.unit_price_kopecks == source.unit_price_kopecks
+            assert item.line_total_kopecks == source.line_total_kopecks
+            assert item.shipping_eta == source.shipping_eta
+        # The pending position is never turned into a "matched" one with made-up data.
+        assert order.items[9].status == ItemStatus.PENDING
+        assert order.items[9].supplier_name is None
+        assert order.totals.evaluated_kopecks == 13_178_600
 
 
 @pytest.mark.parametrize(
@@ -270,24 +181,14 @@ def test_final_total_is_base_plus_demo_position(service: OrderService) -> None:
     [
         ("partial", ("materials", "invoice-demo.pdf"), "invoice-DEMO-853933.pdf"),
         (
+            "partial_partial",
+            ("backend", "data", "demo-invoices", "invoice-DEMO-853933-partial.pdf"),
+            "invoice-DEMO-853933-partial.pdf",
+        ),
+        (
             "partial_paid",
-            ("backend", "data", "demo-invoices", "invoice-DEMO-853933-partial-paid.pdf"),
-            "invoice-DEMO-853933-partial-paid.pdf",
-        ),
-        (
-            "ready",
-            ("backend", "data", "demo-invoices", "invoice-DEMO-853933-final.pdf"),
-            "invoice-DEMO-853933-final.pdf",
-        ),
-        (
-            "paid",
-            ("backend", "data", "demo-invoices", "invoice-DEMO-853933-final-paid.pdf"),
-            "invoice-DEMO-853933-final-paid.pdf",
-        ),
-        (
-            "topup",
-            ("backend", "data", "demo-invoices", "invoice-DEMO-853933-topup.pdf"),
-            "invoice-DEMO-853933-topup.pdf",
+            ("backend", "data", "demo-invoices", "invoice-DEMO-853933-paid.pdf"),
+            "invoice-DEMO-853933-paid.pdf",
         ),
     ],
 )
@@ -300,72 +201,43 @@ def test_invoice_file_mapping(
     assert invoice.path.read_bytes().startswith(b"%PDF-")
 
 
-@pytest.mark.parametrize("state_id", ["received", "sourcing"])
-def test_states_without_invoice_raise(service: OrderService, state_id: str) -> None:
-    with pytest.raises(InvoiceNotIssuedError):
-        service.get_invoice("853933", state_id)
-
-
 def test_base_invoice_is_the_original_file(service: OrderService, materials_dir: Path) -> None:
     assert service.get_invoice("853933", "partial").path == materials_dir / "invoice-demo.pdf"
     assert len(service.get_invoice("853933", "partial").path.read_bytes()) == 79_481
 
 
-def test_demo_invoice_text_matches_final_and_topup_states(data_dir: Path) -> None:
-    final_text = _pdf_text(data_dir / "demo-invoices" / "invoice-DEMO-853933-final.pdf")
+def test_demo_invoice_text_matches_payment_status(data_dir: Path) -> None:
+    partial_text = _pdf_text(data_dir / "demo-invoices" / "invoice-DEMO-853933-partial.pdf")
     for expected in (
         "УЧЕБНЫЙ СЧЁТ",
         "ДЕМО-СЦЕНАРИЙ",
         "DEMO-853933 / Заявка №853933",
-        "Тройник ПВХ для наружной канализации DN160/110, 45°",
-        "DEMO-010",
-        "4 шт.",
-        "1 250,00",
-        "5 000,00",
-        "Итого к оплате",
-        "136 786,00 руб.",
-        "Статус оплаты: не оплачено.",
+        "подобранные позиции (9 из 10)",
+        "Демо-сценарий: счёт на подобранные позиции (9 из 10)",
+        "Стоимость заявки: 131 786,00 руб.",
+        "Оплачено: 50 000,00 руб.",
+        "К доплате",
+        "81 786,00 руб.",
+        "оплачено 50 000,00 руб., осталось доплатить 81 786,00 руб.",
+        "Клапан обратный канализационный DN110",
     ):
-        assert expected in final_text, expected
-    assert "К доплате" not in final_text
+        assert expected in partial_text, expected
+    assert "DEMO-010" not in partial_text
+    assert "Итого к оплате" not in partial_text
+    assert "Оплачено полностью" not in partial_text
 
-    # Paid snapshots get their own PDFs so the document never contradicts the UI.
-    partial_paid_text = _pdf_text(
-        data_dir / "demo-invoices" / "invoice-DEMO-853933-partial-paid.pdf"
-    )
+    paid_text = _pdf_text(data_dir / "demo-invoices" / "invoice-DEMO-853933-paid.pdf")
     for expected in (
         "подобранные позиции (9 из 10)",
         "Оплачено полностью",
         "131 786,00 руб.",
         "Статус оплаты: оплачено полностью.",
+        "Клапан обратный канализационный DN110",
     ):
-        assert expected in partial_paid_text, expected
-    assert "DEMO-010" not in partial_paid_text
-    assert "К доплате" not in partial_paid_text
-
-    final_paid_text = _pdf_text(
-        data_dir / "demo-invoices" / "invoice-DEMO-853933-final-paid.pdf"
-    )
-    for expected in (
-        "все 10 позиций подобраны",
-        "Оплачено полностью",
-        "136 786,00 руб.",
-        "Статус оплаты: оплачено полностью.",
-        "DEMO-010",
-    ):
-        assert expected in final_paid_text, expected
-    assert "К доплате" not in final_paid_text
-
-    topup_text = _pdf_text(data_dir / "demo-invoices" / "invoice-DEMO-853933-topup.pdf")
-    for expected in (
-        "Стоимость заявки: 136 786,00 руб.",
-        "Оплачено: 131 786,00 руб.",
-        "К доплате",
-        "5 000,00 руб.",
-        "оплачено частично",
-    ):
-        assert expected in topup_text, expected
-    assert len(final_text) > 500
+        assert expected in paid_text, expected
+    assert "DEMO-010" not in paid_text
+    assert "К доплате" not in paid_text
+    assert "не оплачено" not in paid_text
 
 
 def test_demo_invoice_pdfs_are_reproducible(data_dir: Path, tmp_path: Path) -> None:
@@ -378,10 +250,8 @@ def test_demo_invoice_pdfs_are_reproducible(data_dir: Path, tmp_path: Path) -> N
     )
     assert result.returncode == 0, result.stderr
     for name in (
-        "invoice-DEMO-853933-partial-paid.pdf",
-        "invoice-DEMO-853933-final.pdf",
-        "invoice-DEMO-853933-final-paid.pdf",
-        "invoice-DEMO-853933-topup.pdf",
+        "invoice-DEMO-853933-partial.pdf",
+        "invoice-DEMO-853933-paid.pdf",
     ):
         assert (tmp_path / name).read_bytes() == (data_dir / "demo-invoices" / name).read_bytes()
 
@@ -395,8 +265,41 @@ def test_unknown_order_state_and_invoice_errors(service: OrderService) -> None:
         service.get_order("853933", "nope")
     with pytest.raises(StateNotFoundError):
         service.get_invoice("853933", "")
+
+
+def test_early_state_can_be_added_without_code_and_has_no_invoice(
+    materials_dir: Path, data_dir: Path, tmp_path: Path
+) -> None:
+    """received/sourcing are supported by the model: adding data is enough, no invented goods."""
+
+    data_copy = tmp_path / "data"
+    shutil.copytree(data_dir, data_copy)
+    path = data_copy / "demo_states.json"
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    raw["states"].insert(
+        0,
+        {
+            "id": "received",
+            "title": "Заявка получена",
+            "description": "Заявка поступила в обработку, подбор ещё не начался.",
+            "isDefault": False,
+            "processingStatus": "received",
+            "matchedItemIds": [],
+            "invoiceVariant": "none",
+            "paidKopecks": 0,
+        },
+    )
+    path.write_text(json.dumps(raw, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    service = OrderService(materials_dir=materials_dir, data_dir=data_copy)
+    order = service.get_order("853933", "received")
+    assert order.processing.status == ProcessingStatus.RECEIVED
+    assert order.payment.status == PaymentStatus.NOT_BILLED
+    assert order.payment.invoice is None
+    assert order.totals.evaluated_kopecks == 0
+    assert all(item.status == ItemStatus.PENDING for item in order.items)
     with pytest.raises(InvoiceNotIssuedError):
-        service.get_invoice("853933", "sourcing")
+        service.get_invoice("853933", "received")
 
 
 def _service_with_mutated_states(
@@ -411,33 +314,73 @@ def _service_with_mutated_states(
     return OrderService(materials_dir=materials_dir, data_dir=data_copy)
 
 
+def _state(raw: dict, state_id: str) -> dict:  # type: ignore[type-arg]
+    return next(s for s in raw["states"] if s["id"] == state_id)
+
+
 @pytest.mark.parametrize(
     "mutate",
     [
         lambda d: [s.update(isDefault=False) for s in d["states"]],
-        lambda d: [s.update(isDefault=True) for s in d["states"] if s["id"] == "ready"],
-        lambda d: next(s for s in d["states"] if s["id"] == "partial").update(paidKopecks=13_178_601),
-        lambda d: next(s for s in d["states"] if s["id"] == "received").update(invoiceVariant="base"),
-        lambda d: next(s for s in d["states"] if s["id"] == "ready").update(
-            matchedItemIds=[1, 2, 3, 4, 5, 6, 7, 8, 9]
+        lambda d: _state(d, "partial_paid").update(isDefault=True),
+        lambda d: _state(d, "partial_partial").update(paidKopecks=13_178_601),
+        lambda d: _state(d, "partial").update(invoiceVariant="none"),
+        lambda d: _state(d, "partial_partial").update(matchedItemIds=[1, 2, 3, 4, 5, 6, 7, 8]),
+        lambda d: _state(d, "partial_partial").update(matchedItemIds=[1, 2, 3, 4, 5, 6, 7, 8, 9, 42]),
+        lambda d: _state(d, "partial_partial").update(
+            matchedItemIds=[1, 1, 2, 3, 4, 5, 6, 7, 8, 9]
         ),
-        lambda d: next(s for s in d["states"] if s["id"] == "sourcing").update(
-            matchedItemIds=[1, 2, 3, 42]
+        # Trying to "match" the pending position 10 without real data must fail.
+        lambda d: d["states"][0].update(matchedItemIds=[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]),
+        lambda d: d["states"].append(
+            {
+                "id": "received_bad",
+                "title": "Заявка получена",
+                "description": "Некорректное состояние для теста.",
+                "isDefault": False,
+                "processingStatus": "received",
+                "matchedItemIds": [1],
+                "invoiceVariant": "base_partial",
+                "paidKopecks": 0,
+            }
         ),
-        lambda d: next(s for s in d["states"] if s["id"] == "topup").update(paidKopecks=13_678_600),
-        lambda d: next(s for s in d["states"] if s["id"] == "sourcing").update(
-            matchedItemIds=[1, 1, 2, 3]
+        lambda d: d["states"].append(
+            {
+                "id": "sourcing_bad",
+                "title": "Подбираем товары",
+                "description": "Некорректное состояние для теста.",
+                "isDefault": False,
+                "processingStatus": "sourcing",
+                "matchedItemIds": [1, 2, 3, 4],
+                "invoiceVariant": "base_partial",
+                "paidKopecks": 0,
+            }
+        ),
+        lambda d: d["states"].append(
+            {
+                "id": "offer_bad",
+                "title": "Предложение готово",
+                "description": "Некорректное состояние для теста.",
+                "isDefault": False,
+                "processingStatus": "offer_ready",
+                "matchedItemIds": [1, 2, 3, 4, 5, 6, 7, 8, 9],
+                "invoiceVariant": "base_paid",
+                "paidKopecks": 0,
+            }
         ),
     ],
     ids=[
         "no-default-state",
         "two-default-states",
         "paid-more-than-invoice",
-        "received-with-invoice",
-        "ready-without-all-items",
+        "partial-offer-without-invoice",
+        "invoice-for-subset-of-base-items",
         "unknown-item-id",
-        "topup-must-be-partial",
         "duplicate-item-ids",
+        "matching-pending-item-without-data",
+        "received-with-matched-items",
+        "sourcing-with-invoice",
+        "offer-ready-with-pending-items",
     ],
 )
 def test_invalid_demo_config_is_rejected_at_startup(
@@ -452,6 +395,6 @@ def test_missing_demo_invoice_file_is_rejected_at_startup(
 ) -> None:
     data_copy = tmp_path / "data"
     shutil.copytree(data_dir, data_copy)
-    (data_copy / "demo-invoices" / "invoice-DEMO-853933-final.pdf").unlink()
+    (data_copy / "demo-invoices" / "invoice-DEMO-853933-partial.pdf").unlink()
     with pytest.raises(ScenarioConfigError):
         OrderService(materials_dir=materials_dir, data_dir=data_copy)

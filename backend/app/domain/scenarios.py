@@ -141,7 +141,6 @@ class OrderService:
             for item in self.materials.order.items
             if item.status == ItemStatus.MATCHED
         )
-        self._validate_demo_match()
         self._validate_invoice_variants_usage()
 
         state_ids = {state.id for state in self.demo.states}
@@ -213,23 +212,6 @@ class OrderService:
             raise DemoDisabledError()
         return built
 
-    def _validate_demo_match(self) -> None:
-        match = self.demo.demo_match
-        source = self._base_items.get(match.item_id)
-        if source is None:
-            raise ScenarioConfigError(
-                f"demoMatch.itemId={match.item_id}: такой позиции нет в materials/order.json"
-            )
-        if source.status != ItemStatus.PENDING:
-            raise ScenarioConfigError(
-                f"demoMatch.itemId={match.item_id}: позиция уже подобрана в базовых материалах"
-            )
-        if match.unit_price_kopecks <= 0:
-            raise ScenarioConfigError("demoMatch.unitPriceKopecks должен быть больше 0")
-        for field_name in ("supplier_name", "supplier_sku", "shipping_eta"):
-            if not getattr(match, field_name).strip():
-                raise ScenarioConfigError(f"demoMatch.{field_name} не должен быть пустым")
-
     def _validate_invoice_variants_usage(self) -> None:
         known = set(self.invoice_variants) | {"none"}
         for state in self.demo.states:
@@ -251,50 +233,31 @@ class OrderService:
             spec.file, invoice_number=invoice_number, order_number=order_number
         )
 
-    def _expected_final_total_kopecks(self) -> int:
-        match = self.demo.demo_match
-        source = self._base_items[match.item_id]
-        return self._base_matched_total + source.quantity * match.unit_price_kopecks
-
     def _build_items(self, state: DemoStateSource, matched_ids: set[int]) -> list[ItemDTO]:
-        match = self.demo.demo_match
+        """Rows are built only from materials/order.json: no invented goods or prices."""
+
         items: list[ItemDTO] = []
         for source in self.materials.order.items:
             if source.id in matched_ids:
-                if source.status == ItemStatus.MATCHED:
-                    items.append(
-                        ItemDTO(
-                            id=source.id,
-                            status=ItemStatus.MATCHED,
-                            client_name=source.client_name,
-                            supplier_name=source.supplier_name,
-                            supplier_sku=source.supplier_sku,
-                            quantity=source.quantity,
-                            unit=source.unit,
-                            unit_price_kopecks=source.unit_price_kopecks,
-                            line_total_kopecks=source.line_total_kopecks,
-                            shipping_eta=source.shipping_eta,
-                        )
-                    )
-                elif source.id == match.item_id:
-                    items.append(
-                        ItemDTO(
-                            id=source.id,
-                            status=ItemStatus.MATCHED,
-                            client_name=source.client_name,
-                            supplier_name=match.supplier_name,
-                            supplier_sku=match.supplier_sku,
-                            quantity=source.quantity,
-                            unit=source.unit,
-                            unit_price_kopecks=match.unit_price_kopecks,
-                            line_total_kopecks=source.quantity * match.unit_price_kopecks,
-                            shipping_eta=match.shipping_eta,
-                        )
-                    )
-                else:
+                if source.status != ItemStatus.MATCHED:
                     raise ScenarioConfigError(
-                        f"{state.id}: для позиции {source.id} нет данных подбора"
+                        f"{state.id}: позиция {source.id} ожидает подбора в materials/order.json — "
+                        "для неё нет данных, чтобы показать её подобранной"
                     )
+                items.append(
+                    ItemDTO(
+                        id=source.id,
+                        status=ItemStatus.MATCHED,
+                        client_name=source.client_name,
+                        supplier_name=source.supplier_name,
+                        supplier_sku=source.supplier_sku,
+                        quantity=source.quantity,
+                        unit=source.unit,
+                        unit_price_kopecks=source.unit_price_kopecks,
+                        line_total_kopecks=source.line_total_kopecks,
+                        shipping_eta=source.shipping_eta,
+                    )
+                )
             else:
                 items.append(
                     ItemDTO(
@@ -371,22 +334,13 @@ class OrderService:
             payment_status = PaymentStatus.NOT_BILLED
         else:
             spec = self.invoice_variants[variant]
-            if spec.requires_base_items:
-                if matched_ids != self._base_matched_ids:
-                    raise ScenarioConfigError(
-                        f"{where}: счёт варианта {variant!r} допустим только для исходного набора "
-                        f"подобранных позиций {sorted(self._base_matched_ids)}"
-                    )
-                if evaluated != self._base_matched_total:
-                    raise ScenarioConfigError(
-                        f"{where}: сумма счёта {evaluated} != {self._base_matched_total}"
-                    )
-            else:
-                expected_total = self._expected_final_total_kopecks()
-                if evaluated != expected_total:
-                    raise ScenarioConfigError(
-                        f"{where}: итог {evaluated} != ожидаемого финального {expected_total}"
-                    )
+            if spec.requires_base_items and (
+                matched_ids != self._base_matched_ids or evaluated != self._base_matched_total
+            ):
+                raise ScenarioConfigError(
+                    f"{where}: счёт варианта {variant!r} допустим только для исходного набора "
+                    f"подобранных позиций {sorted(self._base_matched_ids)}"
+                )
 
             amount = evaluated
             paid = state.paid_kopecks
@@ -394,16 +348,6 @@ class OrderService:
                 raise ScenarioConfigError(
                     f"{where}: paidKopecks={paid} вне диапазона 0..{amount}"
                 )
-            if spec.require_paid_equals_base:
-                if paid != self._base_matched_total:
-                    raise ScenarioConfigError(
-                        f"{where}: вариант {variant!r} ожидает оплату базового счёта "
-                        f"{self._base_matched_total}, получено {paid}"
-                    )
-                if paid >= amount:
-                    raise ScenarioConfigError(
-                        f"{where}: вариант {variant!r} требует неполной оплаты (доплаты)"
-                    )
 
             if paid == 0:
                 payment_status = PaymentStatus.UNPAID
