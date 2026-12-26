@@ -119,7 +119,7 @@ describe('scenario copy for all seven states', () => {
     expect(copy.actionKind).toBe('optional')
     expect(copy.actionTitle).toBe('Можно оплатить уже сейчас')
     expect(copy.actionText).toBe(
-      `Оплатите счёт на ${money(13_178_600)} — или дождитесь, пока подберут последнюю позицию: тогда итог станет окончательным.`,
+      'Оплатите счёт — или дождитесь, пока подберут последнюю позицию: тогда итог станет окончательным.',
     )
     expect(copy.slipEmptyCaption).toBeNull()
     expect(copy.afterPaymentIntro).toBe('Отгрузка начнётся после оплаты счёта. Сроки по позициям:')
@@ -168,8 +168,7 @@ describe('scenario copy for all seven states', () => {
     )
     expect(copy.actionKind).toBe('required')
     expect(copy.actionTitle).toBe('Оплатите счёт')
-    expect(copy.actionText).toContain(money(13_678_600))
-    expect(copy.actionText).toContain('№DEMO-853933')
+    expect(copy.actionText).toBe('После оплаты передадим заказ на отгрузку.')
   })
 
   it('asks for the exact top-up amount in topup', () => {
@@ -179,6 +178,7 @@ describe('scenario copy for all seven states', () => {
     expect(copy.summary).toBe(
       `Все 10 позиций подобраны. Счёт оплачен частично: ${money(13_178_600)} из ${money(13_678_600)} — осталось доплатить ${money(500_000)}.`,
     )
+    expect(copy.actionText).toBe('После доплаты передадим заказ на отгрузку.')
     expect(copy.afterPaymentIntro).toBe('Отгрузка начнётся после доплаты. Сроки по позициям:')
   })
 

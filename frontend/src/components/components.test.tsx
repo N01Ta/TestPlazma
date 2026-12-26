@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ActionNote } from './ActionNote'
 import { AfterPayment } from './AfterPayment'
 import { PayerDetails } from './PayerDetails'
 import { PaymentSlip } from './PaymentSlip'
@@ -64,9 +65,9 @@ describe('PositionsTable', () => {
     const pending = within(pendingRow)
 
     expect(pending.getByText('Ждёт подбора')).toBeInTheDocument()
-    expect(pending.getByText('Предложение поставщика появится позже')).toBeInTheDocument()
+    expect(pending.getByText('Цена и срок появятся после подбора')).toBeInTheDocument()
     expect(pending.getByText('4 шт.')).toBeInTheDocument()
-    expect(pending.getByText('цена появится позже')).toBeInTheDocument()
+    expect(pending.getByText('пока не определена')).toBeInTheDocument()
     expect(pending.getByText('не входит в итог')).toBeInTheDocument()
     expect(pending.getByText('появится после подбора')).toBeInTheDocument()
     expect(pending.getAllByText('—')).toHaveLength(3)
@@ -155,6 +156,7 @@ describe('StatusHero and TotalsBlock', () => {
     render(
       <>
         <StatusHero order={getOrder('partial')} />
+        <ActionNote order={getOrder('partial')} />
         <TotalsBlock order={getOrder('partial')} />
       </>,
     )
@@ -162,7 +164,8 @@ describe('StatusHero and TotalsBlock', () => {
       screen.getByRole('heading', { level: 2, name: 'Счёт готов, подбор продолжается' }),
     ).toBeInTheDocument()
     expect(screen.getByText('Можно оплатить уже сейчас')).toBeInTheDocument()
-    expect(screen.getByText(/Оплатите счёт на 131 786,00 ₽/)).toBeInTheDocument()
+    expect(screen.getByText(/Оплатите счёт — или дождитесь/)).toBeInTheDocument()
+    expect(screen.queryByText(/Оплатите счёт на 131 786,00 ₽/)).toBeNull()
     expect(screen.getByText('Итог по 9 подобранным позициям')).toBeInTheDocument()
     expect(screen.getByText('131 786,00 ₽')).toBeInTheDocument()
     expect(
@@ -179,6 +182,7 @@ describe('StatusHero and TotalsBlock', () => {
     const { container } = render(
       <>
         <StatusHero order={getOrder('received')} />
+        <ActionNote order={getOrder('received')} />
         <TotalsBlock order={getOrder('received')} />
       </>,
     )
@@ -194,11 +198,13 @@ describe('StatusHero and TotalsBlock', () => {
     render(
       <>
         <StatusHero order={getOrder('topup')} />
+        <ActionNote order={getOrder('topup')} />
         <TotalsBlock order={getOrder('topup')} />
       </>,
     )
     expect(screen.getByRole('heading', { level: 2, name: 'Предложение готово' })).toBeInTheDocument()
     expect(screen.getByText('Доплатите 5 000,00 ₽')).toBeInTheDocument()
+    expect(screen.getByText('После доплаты передадим заказ на отгрузку.')).toBeInTheDocument()
     expect(screen.getByText('Итог по всем 10 позициям')).toBeInTheDocument()
     expect(screen.getByText('136 786,00 ₽')).toBeInTheDocument()
     expect(
@@ -383,7 +389,7 @@ describe('OrderPage integration', () => {
 
     const select = await screen.findByRole('combobox', { name: 'Демо-состояние' })
     expect(select).toHaveValue('partial')
-    expect(select).toHaveDisplayValue('Счёт готов, подбор продолжается — базовое')
+    expect(select).toHaveDisplayValue('Счёт готов, подбор продолжается')
 
     const baseLink = screen.getByRole('link', { name: /Скачать счёт PDF №DEMO-853933/ })
     expect(baseLink).toHaveAttribute('href', '/api/orders/853933/invoice.pdf?state=partial')

@@ -74,7 +74,23 @@
 .hero {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 22px;
+  grid-template-areas:
+    'status'
+    'slip'
+    'action';
+  gap: 18px;
+}
+
+.hero > section {
+  grid-area: status;
+}
+
+.hero > aside {
+  grid-area: slip;
+}
+
+.hero > div {
+  grid-area: action;
 }
 
 .siteFooter {
@@ -111,7 +127,10 @@
 @media (min-width: 981px) {
   .hero {
     grid-template-columns: minmax(0, 1.4fr) minmax(360px, 0.92fr);
-    gap: 44px;
+    grid-template-areas:
+      'status slip'
+      'action slip';
+    gap: 22px 44px;
     align-items: start;
   }
 }
@@ -119,6 +138,14 @@
 @media (max-width: 1024px) {
   .sheet {
     padding: 34px 32px 36px;
+  }
+}
+
+@media (max-width: 340px) {
+  /* On the narrowest phones the payer line wraps and pushes the invoice CTA
+     below the fold; full requisites stay right below in "Реквизиты и счёт". */
+  .headerMeta {
+    display: none;
   }
 }
 

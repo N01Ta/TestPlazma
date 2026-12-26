@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { ApiError, fetchDemoStates, fetchOrder, isAbortError } from '../api/client'
 import type { DemoStatesResponse, OrderResponse } from '../api/types'
+import { ActionNote } from '../components/ActionNote'
 import { AfterPayment } from '../components/AfterPayment'
 import { DemoRail, type RailError } from '../components/DemoRail'
 import { PayerDetails } from '../components/PayerDetails'
@@ -188,6 +189,7 @@ export function OrderPage() {
         <div className={styles.hero}>
           <StatusHero order={displayedOrder} />
           <PaymentSlip order={displayedOrder} />
+          <ActionNote order={displayedOrder} />
         </div>
         <ProgressSteps order={displayedOrder} />
         <PositionsTable order={displayedOrder} />

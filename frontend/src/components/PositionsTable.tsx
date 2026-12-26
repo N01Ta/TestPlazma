@@ -30,8 +30,8 @@ function MatchedRow({ item }: { item: OrderItem }) {
         <p className={styles.offerLine}>
           <span className={styles.fieldLabel}>Подобрано</span>
           <span className={styles.offerName}>
-            {item.supplierName}
             {item.supplierSku && <span className={styles.sku}>{item.supplierSku}</span>}
+            {item.supplierName}
           </span>
         </p>
       </td>
@@ -91,7 +91,7 @@ function PendingRow({ item }: { item: OrderItem }) {
             <span className={styles.pendingDot} aria-hidden="true" />
             Ждёт подбора
           </span>
-          <span className={styles.pendingHint}>Предложение поставщика появится позже</span>
+          <span className={styles.pendingHint}>Цена и срок появятся после подбора</span>
         </div>
       </td>
       <td className={styles.cellQty}>
@@ -105,10 +105,10 @@ function PendingRow({ item }: { item: OrderItem }) {
       <td className={styles.cellPrice}>
         <span className={styles.cellLabel}>Цена</span>
         <span className={styles.valueGroup}>
+          <span className="sr-only">пока не определена</span>
           <span className={`${styles.cellValue} ${styles.dash}`} aria-hidden="true">
             —
           </span>
-          <span className={styles.cellSub}>цена появится позже</span>
         </span>
       </td>
       <td className={styles.cellSum}>
@@ -123,10 +123,10 @@ function PendingRow({ item }: { item: OrderItem }) {
       <td className={styles.cellEta}>
         <span className={styles.cellLabel}>Отгрузка</span>
         <span className={styles.valueGroup}>
+          <span className="sr-only">появится после подбора</span>
           <span className={`${styles.cellValue} ${styles.dash}`} aria-hidden="true">
             —
           </span>
-          <span className={styles.cellSub}>появится после подбора</span>
         </span>
       </td>
     </tr>

@@ -52,31 +52,31 @@ export function DemoRail({
   return (
     <aside className={styles.rail} aria-label="Демо-режим прототипа">
       <div className={styles.inner} aria-busy={isSwitching || undefined}>
-        <p className={styles.badge}>Прототип · учебные данные</p>
-        <div className={styles.control}>
+        <div className={styles.head}>
+          <p className={styles.badge}>Прототип · учебные данные</p>
           <label className={styles.label} htmlFor={selectId}>
             Демо-состояние
           </label>
-          <div className={styles.selectWrap}>
-            <select
-              id={selectId}
-              className={styles.select}
-              value={selectedId}
-              onChange={(event) => onSelect(event.target.value)}
-              disabled={!states}
-              aria-describedby={descId}
-            >
-              {!states && (
-                <option value={selectedId}>{statesError ? 'Недоступно' : 'Загрузка…'}</option>
-              )}
-              {states?.states.map((state) => (
-                <option key={state.id} value={state.id}>
-                  {state.title}
-                </option>
-              ))}
-            </select>
-            <ChevronDownIcon className={styles.chevron} />
-          </div>
+        </div>
+        <div className={styles.selectWrap}>
+          <select
+            id={selectId}
+            className={styles.select}
+            value={selectedId}
+            onChange={(event) => onSelect(event.target.value)}
+            disabled={!states}
+            aria-describedby={descId}
+          >
+            {!states && (
+              <option value={selectedId}>{statesError ? 'Недоступно' : 'Загрузка…'}</option>
+            )}
+            {states?.states.map((state) => (
+              <option key={state.id} value={state.id}>
+                {state.title}
+              </option>
+            ))}
+          </select>
+          <ChevronDownIcon className={styles.chevron} />
         </div>
         <p id={descId} className={`${styles.description} ${isSwitching ? styles.updating : ''}`}>
           {description}

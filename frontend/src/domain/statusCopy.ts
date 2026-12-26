@@ -44,7 +44,6 @@ export function getScenarioCopy(order: OrderResponse): ScenarioCopy {
   const payment = order.payment.status
   const invoice = order.payment.invoice
   const amount = invoice ? formatKopecks(invoice.amountKopecks) : ''
-  const invoiceNumber = invoice?.number ?? ''
 
   if (status === 'received') {
     return {
@@ -93,7 +92,7 @@ export function getScenarioCopy(order: OrderResponse): ScenarioCopy {
         summary: `${matched} из ${total} позиций подобраны и включены в счёт. ${pendingClause(pending)} — итог может измениться.`,
         actionKind: 'optional',
         actionTitle: 'Можно оплатить уже сейчас',
-        actionText: `Оплатите счёт на ${amount} — или дождитесь, пока подберут ${pending === 1 ? 'последнюю позицию' : 'оставшиеся позиции'}: тогда итог станет окончательным.`,
+        actionText: `Оплатите счёт — или дождитесь, пока подберут ${pending === 1 ? 'последнюю позицию' : 'оставшиеся позиции'}: тогда итог станет окончательным.`,
         slipEmptyCaption: null,
         afterPaymentIntro: 'Отгрузка начнётся после оплаты счёта. Сроки по позициям:',
       }
@@ -107,7 +106,7 @@ export function getScenarioCopy(order: OrderResponse): ScenarioCopy {
       summary: `Все ${total} позиций подобраны. Счёт оплачен частично: ${formatKopecks(invoice.paidKopecks)} из ${amount} — осталось доплатить ${formatKopecks(invoice.dueKopecks)}.`,
       actionKind: 'required',
       actionTitle: `Доплатите ${formatKopecks(invoice.dueKopecks)}`,
-      actionText: `Остаток по счёту №${invoiceNumber} — ${formatKopecks(invoice.dueKopecks)}. После доплаты передадим заказ на отгрузку.`,
+      actionText: 'После доплаты передадим заказ на отгрузку.',
       slipEmptyCaption: null,
       afterPaymentIntro: 'Отгрузка начнётся после доплаты. Сроки по позициям:',
     }
@@ -131,7 +130,7 @@ export function getScenarioCopy(order: OrderResponse): ScenarioCopy {
       summary: `Все ${total} позиций подобраны. Итог окончательный — ${formatKopecks(order.totals.evaluatedKopecks)}. Счёт готов к оплате.`,
       actionKind: 'required',
       actionTitle: 'Оплатите счёт',
-      actionText: `Счёт №${invoiceNumber} на ${amount} готов к оплате. После оплаты передадим заказ на отгрузку.`,
+      actionText: 'После оплаты передадим заказ на отгрузку.',
       slipEmptyCaption: null,
       afterPaymentIntro: 'Отгрузка начнётся после оплаты счёта. Сроки по позициям:',
     }

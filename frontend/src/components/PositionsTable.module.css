@@ -1,5 +1,5 @@
-/* Mobile-first: each position is a receipt-like card. Desktop (>= 901px) turns
-   the same semantic table into an aligned ledger. */
+/* Mobile-first: each position is a receipt-like card. From 941px the same
+   semantic table becomes an aligned ledger. */
 
 .section {
   margin-top: 34px;
@@ -136,13 +136,14 @@
 }
 
 .sku {
-  display: block;
-  margin-top: 2px;
+  display: inline-block;
+  margin-right: 7px;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 500;
   letter-spacing: 0.01em;
   color: var(--ink-muted);
+  white-space: nowrap;
 }
 
 .pendingLine {
@@ -234,13 +235,9 @@
   color: var(--ink-muted);
 }
 
-@media (min-width: 901px) {
+@media (min-width: 941px) {
   .section {
     margin-top: 46px;
-  }
-
-  .head {
-    margin-bottom: 14px;
   }
 
   .heading {
@@ -298,7 +295,7 @@
   }
 
   .thNum {
-    width: 46px;
+    width: 42px;
     text-align: left;
   }
 
@@ -308,23 +305,32 @@
   }
 
   .thQty {
-    width: 84px;
+    width: 76px;
     text-align: right;
   }
 
   .thPrice {
-    width: 112px;
+    width: 104px;
     text-align: right;
   }
 
   .thSum {
-    width: 132px;
+    width: 124px;
     text-align: right;
   }
 
   .thEta {
-    width: 172px;
+    width: 160px;
     text-align: left;
+  }
+
+  .table .thEta {
+    padding-left: 18px;
+  }
+
+  .table th:first-child {
+    padding-right: 4px;
+    padding-left: 12px;
   }
 
   .table td {
@@ -332,11 +338,6 @@
     padding: 17px 12px 17px 0;
     border-bottom: 1px solid var(--line);
     vertical-align: top;
-  }
-
-  .table th:first-child {
-    padding-right: 4px;
-    padding-left: 12px;
   }
 
   .table td:first-child {
@@ -354,8 +355,8 @@
   }
 
   .table tbody tr.pendingRow td {
-    padding-top: 15px;
-    padding-bottom: 15px;
+    padding-top: 14px;
+    padding-bottom: 14px;
     border-bottom-color: var(--pending-line);
     background: var(--pending-row);
   }
@@ -388,13 +389,13 @@
   .clientLine,
   .offerLine {
     display: grid;
-    grid-template-columns: 92px minmax(0, 1fr);
-    column-gap: 12px;
+    grid-template-columns: 84px minmax(0, 1fr);
+    column-gap: 10px;
     align-items: baseline;
   }
 
   .clientLine {
-    margin-bottom: 8px;
+    margin-bottom: 7px;
   }
 
   .fieldLabel {
@@ -406,26 +407,17 @@
     font-size: 14.5px;
   }
 
-  .offerName {
-    font-size: 15.5px;
-  }
-
-  .sku {
-    display: inline-block;
-    margin-top: 0;
-    margin-left: 8px;
-  }
-
   .pendingLine {
-    margin-left: 104px;
+    margin-left: 94px;
   }
 
+  /* Restore the same vertical rhythm as the product cell. */
   .table .cellQty,
   .table .cellPrice,
   .table .cellSum,
   .table .cellEta {
     display: table-cell;
-    padding: 0;
+    padding: 17px 12px 17px 0;
     border-top: none;
   }
 
@@ -435,9 +427,8 @@
     text-align: right;
   }
 
-  .thEta,
   .table .cellEta {
-    padding-left: 20px;
+    padding-left: 18px;
     text-align: left;
   }
 
@@ -456,5 +447,19 @@
 
   .cellEta .cellValue {
     white-space: normal;
+  }
+
+  .cellSum .cellSub {
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 941px) and (hover: hover) {
+  .table tbody tr td {
+    transition: background-color 0.12s ease;
+  }
+
+  .table tbody tr:not(.pendingRow):hover td {
+    background: #fafaf7;
   }
 }

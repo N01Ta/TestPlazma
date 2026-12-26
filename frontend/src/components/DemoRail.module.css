@@ -5,12 +5,21 @@
 
 .inner {
   display: grid;
-  grid-template-columns: auto minmax(0, 524px) minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 380px) minmax(0, 1fr);
+  grid-template-areas: 'head select desc';
   align-items: center;
-  gap: 6px 24px;
+  gap: 4px 20px;
   max-width: var(--container);
   margin: 0 auto;
   padding: 10px var(--page-pad);
+}
+
+.head {
+  grid-area: head;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  white-space: nowrap;
 }
 
 .badge {
@@ -18,28 +27,19 @@
   font-weight: 500;
   letter-spacing: 0.01em;
   color: var(--slip-muted);
-  white-space: nowrap;
-}
-
-.control {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-width: 0;
-  max-width: 524px;
 }
 
 .label {
   font-size: 13px;
   color: var(--slip-muted);
-  white-space: nowrap;
 }
 
 .selectWrap {
   position: relative;
-  flex: 1;
+  grid-area: select;
+  width: 100%;
   min-width: 0;
+  max-width: 380px;
 }
 
 .select {
@@ -90,10 +90,11 @@
 }
 
 .description {
+  grid-area: desc;
+  min-width: 0;
   font-size: 13px;
   line-height: 1.4;
   color: var(--slip-muted);
-  min-width: 0;
 }
 
 .updating {
@@ -128,30 +129,46 @@
   outline-color: var(--focus-on-dark);
 }
 
-@media (max-width: 1080px) {
+@media (max-width: 1180px) {
   .inner {
     grid-template-columns: auto minmax(0, 1fr);
-  }
-
-  .description {
-    grid-column: 1 / -1;
+    grid-template-areas:
+      'head select'
+      'desc desc';
   }
 }
 
 @media (max-width: 620px) {
   .inner {
     grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
+    grid-template-areas:
+      'head'
+      'select'
+      'desc';
+    gap: 6px;
     padding: 10px var(--page-pad) 12px;
   }
 
-  .control {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 4px;
+  .head {
+    gap: 10px;
+    justify-content: space-between;
   }
 
-  .description {
+  .badge,
+  .label {
     font-size: 12.5px;
+  }
+
+  .selectWrap {
+    max-width: none;
+  }
+
+  .select {
+    height: 40px;
+  }
+
+  /* The page itself explains the state; keep the mobile rail compact. */
+  .description {
+    display: none;
   }
 }

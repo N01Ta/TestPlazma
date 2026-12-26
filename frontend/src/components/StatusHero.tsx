@@ -18,10 +18,6 @@ export function StatusHero({ order }: StatusHeroProps) {
         {copy.headline}
       </h2>
       <p className={styles.summary}>{copy.summary}</p>
-      <div className={`${styles.action} ${styles[`action_${copy.actionKind}`]}`}>
-        <p className={styles.actionTitle}>{copy.actionTitle}</p>
-        <p className={styles.actionText}>{copy.actionText}</p>
-      </div>
     </section>
   )
 }
