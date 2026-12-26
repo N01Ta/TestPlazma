@@ -26,6 +26,9 @@ services:
     restart: unless-stopped
     ports:
       - "${APP_PORT:-80}:80"
+    volumes:
+      # ACME webroot for certbot in the VPS variant (empty on local runs/tunnels).
+      - ./deploy/acme-webroot:/var/www/certbot:ro
     depends_on:
       api:
         condition: service_healthy
