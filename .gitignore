@@ -1,0 +1,41 @@
+# Local planning / internal notes (never publish)
+plan.md
+desicion.md
+decision.md
+NOTES*.md
+*.local.md
+
+# Secrets, credentials, local environment
+.env
+.env.*
+!.env.example
+.tuna/
+tuna*.json
+*.pem
+*.key
+secrets/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Node
+node_modules/
+dist/
+.vite/
+coverage/
+*.tsbuildinfo
+
+# design-taste-frontend working artifacts
+.taste-skill/
+
+# OS / IDE / logs
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log
