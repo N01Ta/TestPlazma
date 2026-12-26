@@ -53,17 +53,17 @@
 
 ```powershell
 Copy-Item .env.example .env      # Linux/macOS: cp .env.example .env
-docker compose up -d --build
+docker compose -f compose.yaml up -d --build
 ```
 
-Откройте <http://localhost> (порт задаётся `APP_PORT` в `.env`, по умолчанию 80).
+Откройте <http://localhost> (порт задаётся `APP_PORT` в `.env`, по умолчанию 80). Файл `docker-compose.yml` в корне — отдельный манифест для Timeweb Cloud App Platform (порт 8080), поэтому локальные команды выполняются с `-f compose.yaml`.
 
 Полезные команды:
 
 ```powershell
-docker compose ps                 # статус и healthcheck
-docker compose logs -f web api    # логи
-docker compose down               # остановить (образы и данные остаются)
+docker compose -f compose.yaml ps                 # статус и healthcheck
+docker compose -f compose.yaml logs -f web api    # логи
+docker compose -f compose.yaml down               # остановить (образы и данные остаются)
 curl http://localhost/api/health  # {"status":"ok"}
 ```
 
@@ -142,7 +142,32 @@ backend\.venv\Scripts\python scripts\generate_demo_invoices.py
 
 ## Публикация
 
-Приложение не привязано к домену: все ссылки относительные, снаружи нужен только HTTPS. Локально оно доступно на `http://localhost`; для публичной HTTPS-ссылки используется полноценный хостинг (VPS) — TLS терминирует тот же Caddy в контейнере `web`.
+Приложение не привязано к домену: все ссылки относительные, снаружи нужен только HTTPS. Есть два готовых пути: **Timeweb Cloud App Platform** (PaaS, HTTPS даёт платформа) и **VPS + Docker + Caddy** (HTTPS терминирует контейнерный Caddy).
+
+### Timeweb Cloud App Platform (`docker-compose.yml`)
+
+В корне лежит отдельный манифест `docker-compose.yml` (схема `version: "3.9"`, без volumes и без TLS внутри контейнеров) — он учитывает ограничения App Platform:
+
+- хост-порты 80 и 443 зарезервированы веб-сервером Timeweb, поэтому `web` опубликован как **`8080:80`** (хост-порт 8080 → контейнерный порт 80);
+- TLS снаружи терминирует Timeweb и проксирует HTTPS на опубликованный порт; Caddy в контейнере работает по HTTP на порту 80 (статика, SPA-fallback, `/api` → `api:8000`, заголовки);
+- сервис `api` наружу не публикуется — доступен только `web` по внутренней сети Compose;
+- volumes не используются: данные лежат внутри образов, сертификаты платформы не нужны.
+
+Шаги:
+
+1. В Timeweb Cloud → App Platform создайте приложение из GitHub-репозитория `N01Ta/TestPlazma` (ветка `main`), тип — Docker Compose; манифест `docker-compose.yml` в корне подхватится автоматически. Если платформа спросит порт приложения — укажите **8080**.
+2. Переменные окружения в панели (все необязательные, значения по умолчанию уже прописаны в манифесте):
+
+   | Переменная | По умолчанию | Назначение |
+   | --- | --- | --- |
+   | `APP_NAME` | `Кабинет покупателя` | Название в заголовке/подвале |
+   | `APP_REPO_URL` | ссылка на репозиторий | Ссылка на GitHub в подвале; пустое значение скрывает её |
+   | `DEMO_MODE` | `true` | `false` — скрыть демо-переключатель, оставить только `partial` |
+   | `API_DOCS_ENABLED` | `true` | `false` — отключить `/api/docs` |
+   | `DEFAULT_STATE_ID` | `partial` | Состояние по умолчанию |
+
+   `APP_PORT` и `SITE_DOMAIN` для Timeweb не нужны.
+3. После сборки Timeweb выдаст HTTPS-домен вида `https://<имя>.twc1.net` — проверьте `/api/health` и скачивание счёта, затем добавьте ссылку в начало README и в homepage репозитория.
 
 ### VPS + Docker + Caddy (автоматический HTTPS)
 
@@ -280,7 +305,7 @@ backend\.venv\Scripts\python scripts\generate_demo_invoices.py
 
 ```text
 .
-├─ compose.yaml, compose.vps.yaml, .env.example, .dockerignore
+├─ compose.yaml, compose.vps.yaml, docker-compose.yml (Timeweb App Platform), .env.example, .dockerignore
 ├─ materials/                     # исходники задания без изменений
 │  ├─ brief.md, order.json, positions.csv, invoice-demo.pdf
 ├─ backend/

@@ -1,0 +1,47 @@
+# Timeweb Cloud App Platform manifest.
+# The platform reserves host ports 80/443 for its own HTTPS ingress, so the
+# frontend (Caddy) is published on host port 8080 -> container port 80.
+# No volumes, no TLS inside Caddy: Timeweb terminates HTTPS itself and proxies
+# to the published port. For local runs and VPS use compose.yaml (+ compose.vps.yaml).
+
+version: "3.9"
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    ports:
+      - "8080:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8081/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      APP_NAME: "${APP_NAME:-Кабинет покупателя}"
+      APP_REPO_URL: "${APP_REPO_URL:-https://github.com/N01Ta/TestPlazma}"
+      DEMO_MODE: "${DEMO_MODE:-true}"
+      API_DOCS_ENABLED: "${API_DOCS_ENABLED:-true}"
+      DEFAULT_STATE_ID: "${DEFAULT_STATE_ID:-}"
+    expose:
+      - "8000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=2).status == 200 else 1)"
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
