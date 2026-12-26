@@ -4,7 +4,7 @@
 
 > **Все данные и документы учебные.** Реквизиты, товары, суммы и счёт вымышлены и не предназначены для реальных платежей.
 
-- **Демо (HTTPS, без входа):** <https://bug-paths-citizens-acdbentity.trycloudflare.com>
+- **Демо (HTTPS, без входа):** <https://executive-galleries-vista-focuses.trycloudflare.com>
 - **Демо-ссылка Tuna (резерв):** <https://fresh-orca-5061.a.tuna.free>
 - **Репозиторий:** <https://github.com/N01Ta/TestPlazma>
 
