@@ -1,0 +1,156 @@
+.slip {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  padding: 26px 28px 24px;
+  border-radius: 16px;
+  background: var(--slip);
+  color: var(--slip-ink);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+
+.topRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+
+.invoiceNo {
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--slip-muted);
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--slip-ink);
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--slip-ink);
+  white-space: nowrap;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--slip-muted);
+}
+
+.status_unpaid .dot,
+.status_partial .dot {
+  background: var(--warn-on-dark);
+}
+
+.status_paid .dot {
+  background: var(--ok-on-dark);
+}
+
+.amount {
+  margin-top: 20px;
+  font-size: clamp(34px, calc(20.8px + 2.3vw), 52px);
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.caption {
+  max-width: 34ch;
+  margin-top: 10px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--slip-muted);
+}
+
+.detail {
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--slip-ink);
+}
+
+.cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 52px;
+  margin-top: 22px;
+  padding: 12px 18px;
+  border-radius: 11px;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  text-decoration: none;
+  transition: background-color 0.15s ease, transform 0.1s ease;
+}
+
+.cta:hover {
+  background: var(--accent-strong);
+}
+
+.cta:active {
+  transform: translateY(1px);
+}
+
+.cta:focus-visible {
+  outline: 2px solid var(--focus-on-dark);
+  outline-offset: 3px;
+}
+
+.note {
+  margin-top: 14px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--slip-muted);
+}
+
+.emptyTitle {
+  margin-top: 16px;
+  font-size: clamp(24px, calc(20.8px + 1vw), 30px);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.emptyCaption {
+  max-width: 36ch;
+  margin-top: 10px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--slip-muted);
+}
+
+@media (max-width: 480px) {
+  .slip {
+    padding: 22px 20px 20px;
+    border-radius: 14px;
+  }
+
+  .amount {
+    margin-top: 16px;
+  }
+
+  .emptyCaption {
+    font-size: 14.5px;
+  }
+}

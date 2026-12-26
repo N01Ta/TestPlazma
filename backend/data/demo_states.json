@@ -1,0 +1,81 @@
+{
+  "demoMatch": {
+    "itemId": 10,
+    "supplierName": "Тройник ПВХ для наружной канализации DN160/110, 45°",
+    "supplierSku": "DEMO-010",
+    "unitPriceKopecks": 125000,
+    "shippingEta": "5-7 рабочих дней после оплаты"
+  },
+  "states": [
+    {
+      "id": "received",
+      "title": "Заявка получена",
+      "description": "Заявка поступила в обработку: все 10 позиций ждут подбора, счёт ещё не выставлен.",
+      "isDefault": false,
+      "processingStatus": "received",
+      "matchedItemIds": [],
+      "invoiceVariant": "none",
+      "paidKopecks": 0
+    },
+    {
+      "id": "sourcing",
+      "title": "Подбираем товары (4 из 10)",
+      "description": "Подбираем товары поставщиков: 4 из 10 позиций уже подобраны, счёт ещё не выставлен.",
+      "isDefault": false,
+      "processingStatus": "sourcing",
+      "matchedItemIds": [1, 2, 3, 4],
+      "invoiceVariant": "none",
+      "paidKopecks": 0
+    },
+    {
+      "id": "partial",
+      "title": "Счёт готов, подбор продолжается — базовое",
+      "description": "9 из 10 позиций подобраны и включены в счёт на 131 786,00 ₽; одна позиция ещё в подборе — итог может измениться.",
+      "isDefault": true,
+      "processingStatus": "partial_offer",
+      "matchedItemIds": [1, 2, 3, 4, 5, 6, 7, 8, 9],
+      "invoiceVariant": "base",
+      "paidKopecks": 0
+    },
+    {
+      "id": "partial_paid",
+      "title": "Счёт оплачен, подбор продолжается",
+      "description": "Счёт на 131 786,00 ₽ оплачен, но одна позиция ещё в подборе: после её подбора итог изменится и понадобится доплата.",
+      "isDefault": false,
+      "processingStatus": "partial_offer",
+      "matchedItemIds": [1, 2, 3, 4, 5, 6, 7, 8, 9],
+      "invoiceVariant": "base",
+      "paidKopecks": 13178600
+    },
+    {
+      "id": "ready",
+      "title": "Предложение готово (10 из 10)",
+      "description": "Все 10 позиций подобраны, итог окончательный — 136 786,00 ₽, счёт ждёт оплаты.",
+      "isDefault": false,
+      "processingStatus": "offer_ready",
+      "matchedItemIds": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+      "invoiceVariant": "final",
+      "paidKopecks": 0
+    },
+    {
+      "id": "topup",
+      "title": "Нужно доплатить 5 000,00 ₽",
+      "description": "Счёт оплачен частично: 131 786,00 ₽ из 136 786,00 ₽. После подбора 10-й позиции осталось доплатить 5 000,00 ₽.",
+      "isDefault": false,
+      "processingStatus": "offer_ready",
+      "matchedItemIds": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+      "invoiceVariant": "final_topup",
+      "paidKopecks": 13178600
+    },
+    {
+      "id": "paid",
+      "title": "Счёт оплачен, заказ к отгрузке",
+      "description": "Все 10 позиций подобраны, счёт на 136 786,00 ₽ оплачен — заказ передаётся на отгрузку.",
+      "isDefault": false,
+      "processingStatus": "offer_ready",
+      "matchedItemIds": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+      "invoiceVariant": "final",
+      "paidKopecks": 13678600
+    }
+  ]
+}

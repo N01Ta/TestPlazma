@@ -1,0 +1,62 @@
+:root {
+  /* Ground and surfaces */
+  --ground: #eceeea;
+  --sheet: #ffffff;
+  --surface-soft: #f6f5f1;
+  --surface-warm: #fbf3ea;
+
+  /* Ink */
+  --ink: #16211c;
+  --ink-soft: #35423b;
+  --ink-muted: #5a655f;
+  --ink-faint: #6b756f;
+
+  /* Lines */
+  --line: #dde2dd;
+  --line-soft: #e8ecE8;
+  --line-strong: #c6cfc8;
+
+  /* Accent (drawn from orange PVC sewer pipes) */
+  --accent: #b4491f;
+  --accent-strong: #933814;
+  --accent-soft: #f8e9e1;
+
+  /* Dark invoice stub and demo rail */
+  --slip: #16231e;
+  --slip-deep: #0f1814;
+  --slip-ink: #f3f5f1;
+  --slip-muted: #aab6af;
+  --slip-line: rgba(243, 245, 241, 0.16);
+
+  /* Semantic colours */
+  --ok: #1f6b52;
+  --ok-on-dark: #7fd3b0;
+  --warn-on-dark: #f0be86;
+  --pending-bg: #f8efe3;
+  --pending-row: #faf5ee;
+  --pending-ink: #7a4512;
+  --pending-line: #e6d4bc;
+
+  --focus: #b4491f;
+  --focus-on-dark: #f3f5f1;
+
+  /* Shape */
+  --radius-sheet: 18px;
+  --radius-md: 12px;
+  --radius-sm: 8px;
+  --shadow-sheet: 0 1px 2px rgba(22, 33, 28, 0.04), 0 18px 40px -24px rgba(22, 33, 28, 0.18);
+
+  /* Type */
+  --font-sans: 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+
+  /* Layout */
+  --container: 1220px;
+  --page-pad: 24px;
+}
+
+@media (max-width: 640px) {
+  :root {
+    --page-pad: 12px;
+  }
+}

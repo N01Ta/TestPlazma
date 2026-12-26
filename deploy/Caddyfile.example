@@ -1,0 +1,13 @@
+# Full-hosting fallback (VPS). Caddy terminates HTTPS (automatic Let's Encrypt)
+# and proxies everything to the Compose web container published on
+# 127.0.0.1:8080 (set APP_PORT=127.0.0.1:8080 in .env).
+#
+# 1. Point your domain's A/AAAA record to the VPS.
+# 2. Replace demo.example.com below with that domain.
+# 3. Run: caddy run --config /path/to/Caddyfile --adapter caddyfile
+#    or install Caddy as a systemd service.
+
+demo.example.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8080
+}

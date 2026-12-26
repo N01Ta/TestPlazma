@@ -1,0 +1,460 @@
+/* Mobile-first: each position is a receipt-like card. Desktop (>= 901px) turns
+   the same semantic table into an aligned ledger. */
+
+.section {
+  margin-top: 34px;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 24px;
+  margin-bottom: 14px;
+}
+
+.heading {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+
+.count {
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.table {
+  display: block;
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.table tbody {
+  display: block;
+}
+
+.table tbody tr {
+  position: relative;
+  display: block;
+  margin-bottom: 10px;
+  padding: 14px 16px 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--sheet);
+}
+
+.table tbody tr:last-child {
+  margin-bottom: 0;
+}
+
+.table tbody tr.pendingRow {
+  border-color: var(--pending-line);
+  background: var(--pending-row);
+  box-shadow: inset 3px 0 0 #d9a36b;
+}
+
+.table td {
+  display: block;
+  padding: 0;
+  border: none;
+  text-align: left;
+}
+
+.table .cellNum {
+  padding-bottom: 6px;
+  color: var(--ink-muted);
+}
+
+.posPrefix {
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+.posNo {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.table .cellProduct {
+  padding-bottom: 8px;
+}
+
+.clientLine,
+.offerLine {
+  display: block;
+}
+
+.clientLine {
+  margin-bottom: 10px;
+}
+
+.fieldLabel {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink-muted);
+}
+
+.clientName {
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink-muted);
+  overflow-wrap: break-word;
+}
+
+.clientNameStrong {
+  font-size: 15.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--ink);
+  overflow-wrap: break-word;
+}
+
+.offerName {
+  font-size: 15.5px;
+  font-weight: 500;
+  line-height: 1.42;
+  color: var(--ink);
+  overflow-wrap: break-word;
+}
+
+.sku {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--ink-muted);
+}
+
+.pendingLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.pendingChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 10px 3px 9px;
+  border-radius: 999px;
+  background: var(--pending-bg);
+  color: var(--pending-ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.pendingDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #c07a35;
+}
+
+.pendingHint {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink-muted);
+}
+
+.table .cellQty,
+.table .cellPrice,
+.table .cellSum,
+.table .cellEta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line-soft);
+}
+
+.cellLabel {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink-muted);
+}
+
+.valueGroup {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  text-align: right;
+}
+
+.cellValue {
+  font-size: 14.5px;
+  line-height: 1.45;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cellSum .cellValue {
+  font-weight: 600;
+}
+
+.etaMain {
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+.cellSub {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--ink-muted);
+}
+
+.dash {
+  color: var(--ink-muted);
+}
+
+@media (min-width: 901px) {
+  .section {
+    margin-top: 46px;
+  }
+
+  .head {
+    margin-bottom: 14px;
+  }
+
+  .heading {
+    font-size: 22px;
+  }
+
+  .table {
+    display: table;
+    table-layout: fixed;
+  }
+
+  .table thead {
+    position: static;
+    display: table-header-group;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    white-space: normal;
+  }
+
+  .table tbody {
+    display: table-row-group;
+  }
+
+  .table tr {
+    display: table-row;
+  }
+
+  .table tbody tr {
+    display: table-row;
+    margin: 0;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .table tbody tr.pendingRow {
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .table th {
+    display: table-cell;
+    padding: 0 12px 11px 0;
+    border-bottom: 1px solid var(--line-strong);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.35;
+    color: var(--ink-muted);
+    vertical-align: bottom;
+  }
+
+  .thNum {
+    width: 46px;
+    text-align: left;
+  }
+
+  .thProduct {
+    width: auto;
+    text-align: left;
+  }
+
+  .thQty {
+    width: 84px;
+    text-align: right;
+  }
+
+  .thPrice {
+    width: 112px;
+    text-align: right;
+  }
+
+  .thSum {
+    width: 132px;
+    text-align: right;
+  }
+
+  .thEta {
+    width: 172px;
+    text-align: left;
+  }
+
+  .table td {
+    display: table-cell;
+    padding: 17px 12px 17px 0;
+    border-bottom: 1px solid var(--line);
+    vertical-align: top;
+  }
+
+  .table th:first-child {
+    padding-right: 4px;
+    padding-left: 12px;
+  }
+
+  .table td:first-child {
+    padding-right: 4px;
+    padding-left: 12px;
+  }
+
+  .table th:last-child,
+  .table td:last-child {
+    padding-right: 12px;
+  }
+
+  .table tbody tr:last-child td {
+    border-bottom: none;
+  }
+
+  .table tbody tr.pendingRow td {
+    padding-top: 15px;
+    padding-bottom: 15px;
+    border-bottom-color: var(--pending-line);
+    background: var(--pending-row);
+  }
+
+  .table tbody tr.pendingRow td:first-child {
+    border-radius: 10px 0 0 10px;
+    box-shadow: inset 3px 0 0 #d9a36b;
+  }
+
+  .table tbody tr.pendingRow td:last-child {
+    border-radius: 0 10px 10px 0;
+  }
+
+  .table .cellNum {
+    padding-bottom: 17px;
+  }
+
+  .posPrefix {
+    display: none;
+  }
+
+  .posNo {
+    font-size: 14px;
+  }
+
+  .table .cellProduct {
+    padding-bottom: 17px;
+  }
+
+  .clientLine,
+  .offerLine {
+    display: grid;
+    grid-template-columns: 92px minmax(0, 1fr);
+    column-gap: 12px;
+    align-items: baseline;
+  }
+
+  .clientLine {
+    margin-bottom: 8px;
+  }
+
+  .fieldLabel {
+    margin-bottom: 0;
+    font-size: 12.5px;
+  }
+
+  .clientName {
+    font-size: 14.5px;
+  }
+
+  .offerName {
+    font-size: 15.5px;
+  }
+
+  .sku {
+    display: inline-block;
+    margin-top: 0;
+    margin-left: 8px;
+  }
+
+  .pendingLine {
+    margin-left: 104px;
+  }
+
+  .table .cellQty,
+  .table .cellPrice,
+  .table .cellSum,
+  .table .cellEta {
+    display: table-cell;
+    padding: 0;
+    border-top: none;
+  }
+
+  .table .cellQty,
+  .table .cellPrice,
+  .table .cellSum {
+    text-align: right;
+  }
+
+  .thEta,
+  .table .cellEta {
+    padding-left: 20px;
+    text-align: left;
+  }
+
+  .cellLabel {
+    display: none;
+  }
+
+  .valueGroup {
+    gap: 2px;
+  }
+
+  .cellEta .valueGroup {
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .cellEta .cellValue {
+    white-space: normal;
+  }
+}
