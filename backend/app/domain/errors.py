@@ -19,3 +19,7 @@ class StateNotFoundError(LookupError):
 
 class InvoiceNotIssuedError(LookupError):
     """The requested demo state has no invoice yet."""
+
+
+class DemoDisabledError(PermissionError):
+    """Demo mode is switched off: only the default state is exposed."""

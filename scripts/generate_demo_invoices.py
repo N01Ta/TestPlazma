@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""Generate the two DEMO invoice PDFs used by showcase states.
+"""Generate DEMO invoice PDFs declared in backend/data/invoice_variants.json.
 
 The base state always serves the untouched educational PDF from materials/.
-Only demo states with a different total need their own document:
+Every invoice variant with "source": "data" gets its own deterministic PDF:
 
-  * invoice-DEMO-853933-final.pdf  — 10 matched positions, total 136 786,00 ₽, unpaid
-  * invoice-DEMO-853933-topup.pdf  — same total, paid 131 786,00 ₽, 5 000,00 ₽ due
+  * the invoice number, file paths and download names come from
+    backend/data/invoice_variants.json (templates with {invoiceNumber});
+  * positions and totals are derived from materials/order.json and
+    backend/data/demo_states.json (base matched items + demoMatch);
+  * the paid amount is taken from the first zero-paid state that uses the
+    variant, otherwise from the first state that uses it (e.g. final_topup).
 
-All figures are derived from materials/order.json and backend/data/demo_states.json,
-so the PDFs can never drift away from the API data. Run from the repository root:
+Run from the repository root:
 
     python scripts/generate_demo_invoices.py
 """
@@ -43,21 +46,24 @@ ROOT = Path(__file__).resolve().parent.parent
 FONTS_DIR = ROOT / "scripts" / "fonts"
 MATERIALS_DIR = ROOT / "materials"
 DATA_DIR = ROOT / "backend" / "data"
-OUT_DIR = DATA_DIR / "demo-invoices"
-
-EXPECTED_BASE_TOTAL = 13_178_600
-EXPECTED_FINAL_TOTAL = 13_678_600
 
 INK = colors.HexColor("#16211C")
 MUTED = colors.HexColor("#5A655F")
 LINE = colors.HexColor("#D9DED9")
 ACCENT = colors.HexColor("#B4491F")
-PAPER = colors.HexColor("#FFFFFF")
-SOFT = colors.HexColor("#F4F2ED")
 
 FONT_REGULAR = "Plex"
 FONT_MEDIUM = "Plex-Medium"
 FONT_SEMIBOLD = "Plex-SemiBold"
+
+
+def plural_ru(count: int, forms: tuple[str, str, str]) -> str:
+    n = abs(int(count))
+    if n % 10 == 1 and n % 100 != 11:
+        return forms[0]
+    if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14:
+        return forms[1]
+    return forms[2]
 
 
 def register_fonts() -> None:
@@ -79,9 +85,18 @@ def rub(kopecks: int) -> str:
     return f"{kopecks // 100:,}".replace(",", " ") + f",{kopecks % 100:02d}"
 
 
-def load_demo_items() -> tuple[dict, list[dict], int]:
+def format_template(template: str, invoice_number: str, order_number: str) -> str:
+    return template.replace("{invoiceNumber}", invoice_number).replace(
+        "{orderNumber}", order_number
+    )
+
+
+def load_demo_data() -> tuple[dict, dict, dict, list[dict], int, int]:
     order = json.loads((MATERIALS_DIR / "order.json").read_text(encoding="utf-8"))
     demo = json.loads((DATA_DIR / "demo_states.json").read_text(encoding="utf-8"))
+    variants = json.loads((DATA_DIR / "invoice_variants.json").read_text(encoding="utf-8"))[
+        "variants"
+    ]
     match = demo["demoMatch"]
     match_id = int(match["itemId"])
 
@@ -113,17 +128,22 @@ def load_demo_items() -> tuple[dict, list[dict], int]:
                 }
             )
         else:
-            raise SystemExit(f"Нет данных подбора для позиции {source['id']}")
+            raise SystemExit(
+                f"Нет данных подбора для позиции {source['id']}: "
+                "демо-счёт предполагает, что все позиции подобраны (базовые + demoMatch)"
+            )
 
+    base_total = sum(
+        int(item["lineTotalKopecks"])
+        for item in order["items"]
+        if item["status"] == "matched"
+    )
+    if base_total != int(order["totalKopecks"]):
+        raise SystemExit(
+            f"Сумма подобранных позиций {base_total} != totalKopecks={order['totalKopecks']}"
+        )
     total = sum(item["lineTotalKopecks"] for item in items)
-    base_total = int(order["totalKopecks"])
-    if base_total != EXPECTED_BASE_TOTAL:
-        raise SystemExit(f"Неожиданный итог базовых материалов: {base_total}")
-    if total != EXPECTED_FINAL_TOTAL:
-        raise SystemExit(f"Неожиданный финальный итог: {total}")
-    if len(items) != 10:
-        raise SystemExit(f"Ожидалось 10 позиций, получено {len(items)}")
-    return order, items, total
+    return order, demo, variants, items, base_total, total
 
 
 def draw_footer(canvas, doc) -> None:  # type: ignore[no-untyped-def]
@@ -139,7 +159,7 @@ def draw_footer(canvas, doc) -> None:  # type: ignore[no-untyped-def]
     canvas.setFont(FONT_REGULAR, 7.2)
     canvas.setFillColor(MUTED)
     canvas.drawString(
-        left, y - 13, "Учебный документ · DEMO-853933 · демо-сценарий · не для реальных платежей"
+        left, y - 13, "Учебный документ · демо-сценарий · не для реальных платежей"
     )
     canvas.drawRightString(right, y - 13, "стр. 1 из 1")
     canvas.restoreState()
@@ -220,16 +240,22 @@ def styles() -> dict[str, ParagraphStyle]:
     }
 
 
-def build_document(path: Path, order: dict, items: list[dict], total: int, *, variant: str) -> None:
-    """variant: 'final' (unpaid) or 'topup' (partially paid)."""
-
+def build_document(
+    path: Path,
+    order: dict,
+    demo: dict,
+    items: list[dict],
+    total: int,
+    paid_kopecks: int,
+) -> None:
     st = styles()
     payer = order["payer"]
     invoice = order["invoice"]
-    base_total = int(order["totalKopecks"])
-    due = total - base_total
+    due = total - paid_kopecks
+    positions_word = plural_ru(len(items), ("позиция", "позиции", "позиций"))
+    match = demo["demoMatch"]
 
-    page_w, page_h = A4
+    page_w, _page_h = A4
     margin_x = 40
     content_w = page_w - 2 * margin_x
 
@@ -248,14 +274,17 @@ def build_document(path: Path, order: dict, items: list[dict], total: int, *, va
 
     story: list = []
     story.append(
-        Paragraph("УЧЕБНЫЙ ДОКУМЕНТ · ВЫМЫШЛЕННЫЕ РЕКВИЗИТЫ · НЕ ДЛЯ РЕАЛЬНЫХ ПЛАТЕЖЕЙ", st["kicker"])
+        Paragraph(
+            "УЧЕБНЫЙ ДОКУМЕНТ · ВЫМЫШЛЕННЫЕ РЕКВИЗИТЫ · НЕ ДЛЯ РЕАЛЬНЫХ ПЛАТЕЖЕЙ", st["kicker"]
+        )
     )
     story.append(Spacer(1, 8))
     story.append(Paragraph("УЧЕБНЫЙ СЧЁТ <font color='#B4491F'>· ДЕМО-СЦЕНАРИЙ</font>", st["title"]))
     story.append(Spacer(1, 4))
     story.append(
         Paragraph(
-            f"{invoice['number']} / Заявка №{order['number']} · все 10 позиций подобраны (учебный сценарий)",
+            f"{invoice['number']} / Заявка №{order['number']} · все {len(items)} {positions_word} "
+            "подобраны (учебный сценарий)",
             st["subtitle"],
         )
     )
@@ -281,10 +310,7 @@ def build_document(path: Path, order: dict, items: list[dict], total: int, *, va
         Spacer(1, 2),
         Paragraph(payer["note"], st["noteMuted"]),
     ]
-    parties = Table(
-        [[party_left, party_right]],
-        colWidths=[content_w * 0.46, content_w * 0.54],
-    )
+    parties = Table([[party_left, party_right]], colWidths=[content_w * 0.46, content_w * 0.54])
     parties.setStyle(
         TableStyle(
             [
@@ -323,65 +349,69 @@ def build_document(path: Path, order: dict, items: list[dict], total: int, *, va
             ]
         )
 
-    table_style = [
-        ("BACKGROUND", (0, 0), (-1, 0), INK),
-        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("LEFTPADDING", (0, 0), (-1, -1), 6),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 6),
-        ("TOPPADDING", (0, 0), (-1, 0), 5.5),
-        ("BOTTOMPADDING", (0, 0), (-1, 0), 5.5),
-        ("TOPPADDING", (0, 1), (-1, -1), 6),
-        ("BOTTOMPADDING", (0, 1), (-1, -1), 6),
-        ("LINEBELOW", (0, 1), (-1, -1), 0.45, LINE),
-        ("BOX", (0, 1), (-1, -1), 0.45, LINE),
-        ("LINEAFTER", (0, 1), (0, -1), 0.45, LINE),
-        ("LINEAFTER", (1, 1), (1, -1), 0.45, LINE),
-        ("LINEAFTER", (2, 1), (2, -1), 0.45, LINE),
-        ("LINEAFTER", (3, 1), (3, -1), 0.45, LINE),
-    ]
     items_table = Table(rows, colWidths=col_w, repeatRows=1)
-    items_table.setStyle(TableStyle(table_style))
+    items_table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), INK),
+                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 6),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+                ("TOPPADDING", (0, 0), (-1, 0), 5.5),
+                ("BOTTOMPADDING", (0, 0), (-1, 0), 5.5),
+                ("TOPPADDING", (0, 1), (-1, -1), 6),
+                ("BOTTOMPADDING", (0, 1), (-1, -1), 6),
+                ("LINEBELOW", (0, 1), (-1, -1), 0.45, LINE),
+                ("BOX", (0, 1), (-1, -1), 0.45, LINE),
+                ("LINEAFTER", (0, 1), (0, -1), 0.45, LINE),
+                ("LINEAFTER", (1, 1), (1, -1), 0.45, LINE),
+                ("LINEAFTER", (2, 1), (2, -1), 0.45, LINE),
+                ("LINEAFTER", (3, 1), (3, -1), 0.45, LINE),
+            ]
+        )
+    )
     story.append(items_table)
     story.append(Spacer(1, 10))
 
-    if variant == "final":
+    if paid_kopecks <= 0:
         totals_block = [
             Paragraph("Итого к оплате", st["totalLabel"]),
             Paragraph(f"{rub(total)} руб.", st["totalValue"]),
         ]
+        payment_note = "Документ учебный, не для реальных платежей. Статус оплаты: не оплачено."
+    elif paid_kopecks >= total:
+        totals_block = [
+            Paragraph("Оплачено полностью", st["totalLabel"]),
+            Paragraph(f"{rub(total)} руб.", st["totalValue"]),
+        ]
+        payment_note = "Документ учебный, не для реальных платежей. Статус оплаты: оплачено полностью."
     else:
         totals_block = [
             Paragraph(f"Стоимость заявки: {rub(total)} руб.", st["totalSmall"]),
-            Paragraph(f"Оплачено: {rub(base_total)} руб.", st["totalSmall"]),
+            Paragraph(f"Оплачено: {rub(paid_kopecks)} руб.", st["totalSmall"]),
             Spacer(1, 2),
             Paragraph("К доплате", st["totalLabel"]),
             Paragraph(f"{rub(due)} руб.", st["totalAccent"]),
         ]
+        payment_note = (
+            "Документ учебный, не для реальных платежей. Статус оплаты: оплачено частично — "
+            f"счёт на {rub(paid_kopecks)} руб. оплачен, осталось доплатить {rub(due)} руб."
+        )
 
     notes_block = [
         Paragraph("Учебная сумма; отдельное начисление НДС не предусмотрено.", st["note"]),
         Spacer(1, 3),
         Paragraph(
-            "Демо-сценарий: все 10 позиций подобраны. Позиция 10 (DEMO-010) и её цена — учебные, "
+            f"Демо-сценарий: все {len(items)} {positions_word} подобраны. "
+            f"Позиция {match['itemId']} ({match['supplierSku']}) и её цена — учебные, "
             "добавлены только для демонстрации состояния «Предложение готово».",
             st["noteMuted"],
         ),
         Spacer(1, 3),
-        Paragraph(
-            (
-                "Документ учебный, не для реальных платежей. Статус оплаты: не оплачено."
-                if variant == "final"
-                else "Документ учебный, не для реальных платежей. Статус оплаты: оплачено частично — "
-                "счёт на 131 786,00 руб. оплачен, осталось доплатить 5 000,00 руб."
-            ),
-            st["note"],
-        ),
+        Paragraph(payment_note, st["note"]),
     ]
-    bottom = Table(
-        [[notes_block, totals_block]],
-        colWidths=[content_w - 190, 190],
-    )
+    bottom = Table([[notes_block, totals_block]], colWidths=[content_w - 190, 190])
     bottom.setStyle(
         TableStyle(
             [
@@ -407,24 +437,40 @@ def build_document(path: Path, order: dict, items: list[dict], total: int, *, va
     doc.build(story, onFirstPage=draw_footer, onLaterPages=draw_footer)
 
 
-def generate_all(out_dir: Path = OUT_DIR) -> list[Path]:
+def generate_all(out_dir: Path | None = None) -> list[Path]:
     register_fonts()
-    order, items, total = load_demo_items()
-    out_dir.mkdir(parents=True, exist_ok=True)
+    order, demo, variants, items, _base_total, total = load_demo_data()
+    invoice_number = order["invoice"]["number"]
+    order_number = order["number"]
     produced: list[Path] = []
-    for variant, filename in (
-        ("final", "invoice-DEMO-853933-final.pdf"),
-        ("topup", "invoice-DEMO-853933-topup.pdf"),
-    ):
-        path = out_dir / filename
-        build_document(path, order, items, total, variant=variant)
-        produced.append(path)
+
+    for variant, spec in variants.items():
+        if spec.get("source") != "data":
+            continue
+        using_states = [s for s in demo["states"] if s.get("invoiceVariant") == variant]
+        if not using_states:
+            raise SystemExit(f"Вариант счёта {variant!r} не используется ни одним демо-состоянием")
+        picked = next(
+            (s for s in using_states if int(s.get("paidKopecks", 0)) == 0), using_states[0]
+        )
+        paid = int(picked.get("paidKopecks", 0))
+        if not (0 <= paid <= total):
+            raise SystemExit(f"Вариант {variant!r}: paidKopecks={paid} вне диапазона 0..{total}")
+
+        target = DATA_DIR / format_template(spec["file"], invoice_number, order_number)
+        if out_dir is not None:
+            target = out_dir / target.name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        build_document(target, order, demo, items, total, paid)
+        produced.append(target)
     return produced
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Generate demo invoice PDFs (educational data only)")
-    parser.add_argument("--out-dir", type=Path, default=OUT_DIR, help="output directory")
+    parser = argparse.ArgumentParser(
+        description="Generate demo invoice PDFs declared in invoice_variants.json"
+    )
+    parser.add_argument("--out-dir", type=Path, default=None, help="override output directory")
     args = parser.parse_args()
     for path in generate_all(args.out_dir):
         print(f"generated {path} ({path.stat().st_size} bytes)")

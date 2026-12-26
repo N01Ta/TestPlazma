@@ -31,7 +31,7 @@ export function PaymentSlip({ order }: PaymentSlipProps) {
 
   const caption = getSlipTotalCaption(order)
   const detail = getPaymentDetail(order)
-  const amount = formatKopecks(invoice.amountKopecks)
+  const amount = formatKopecks(invoice.amountKopecks, order.currency)
 
   return (
     <aside className={styles.slip} aria-label="Счёт и оплата">
@@ -57,7 +57,7 @@ export function PaymentSlip({ order }: PaymentSlipProps) {
         <span>Скачать счёт PDF</span>
       </a>
       <p className={styles.note}>
-        Учебный счёт · не для реальных платежей. Онлайн-оплата в прототипе не подключена.
+        {invoice.note} Онлайн-оплата в прототипе не подключена.
       </p>
     </aside>
   )

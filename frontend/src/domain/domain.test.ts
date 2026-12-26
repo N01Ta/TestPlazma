@@ -36,6 +36,12 @@ describe('formatKopecks', () => {
     expect(money(-100)).toBe(`−1,00${NBSP}₽`)
   })
 
+  it('uses the currency from the order instead of hardcoding rubles', () => {
+    expect(formatKopecks(13_178_600, 'EUR')).toBe(`131${NBSP}786,00${NBSP}€`)
+    expect(formatKopecks(13_178_600, 'USD')).toBe(`131${NBSP}786,00${NBSP}$`)
+    expect(formatKopecks(13_178_600, 'KZT')).toBe(`131${NBSP}786,00${NBSP}KZT`)
+  })
+
   it('never contains a breakable space', () => {
     const formatted = money(13_178_600)
     expect(formatted).not.toContain(' ')

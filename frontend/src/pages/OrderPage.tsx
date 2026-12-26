@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { ApiError, fetchDemoStates, fetchOrder, isAbortError } from '../api/client'
-import type { DemoStatesResponse, OrderResponse } from '../api/types'
+import type { AppConfig, DemoStatesResponse, OrderResponse } from '../api/types'
 import { ActionNote } from '../components/ActionNote'
 import { AfterPayment } from '../components/AfterPayment'
 import { DemoRail, type RailError } from '../components/DemoRail'
@@ -13,8 +13,6 @@ import { ErrorState, LoadingState } from '../components/States'
 import { StatusHero } from '../components/StatusHero'
 import { TotalsBlock } from '../components/TotalsBlock'
 import styles from './OrderPage.module.css'
-
-const GITHUB_URL = 'https://github.com/N01Ta/TestPlazma'
 
 interface LoadResult {
   key: string
@@ -29,19 +27,22 @@ function requestKey(number: string, stateParam: string | undefined, attempt: num
 function OrderErrorScreen({
   error,
   number,
+  config,
   onRetry,
 }: {
   error: ApiError
   number: string
+  config: AppConfig
   onRetry: () => void
 }) {
+  const knownOrderPath = `/orders/${encodeURIComponent(config.orderNumber)}`
   if (error.code === 'order_not_found') {
     return (
       <ErrorState
         title="Заявка не найдена"
-        text="В учебном прототипе открыта только заявка №853933. Проверьте номер или откройте базовую заявку."
-        actionLabel="Открыть заявку №853933"
-        actionTo="/orders/853933"
+        text={`В прототипе открыта только заявка №${config.orderNumber}. Проверьте номер или откройте её.`}
+        actionLabel={`Открыть заявку №${config.orderNumber}`}
+        actionTo={knownOrderPath}
       />
     )
   }
@@ -65,10 +66,11 @@ function OrderErrorScreen({
   )
 }
 
-export function OrderPage() {
+export function OrderPage({ config }: { config: AppConfig }) {
   const { number = '' } = useParams<{ number: string }>()
   const [searchParams, setSearchParams] = useSearchParams()
-  const stateParam = searchParams.get('state') ?? undefined
+  const rawStateParam = searchParams.get('state') ?? undefined
+  const stateParam = config.demoMode ? rawStateParam : undefined
 
   const [attempt, setAttempt] = useState(0)
   const [states, setStates] = useState<DemoStatesResponse | null>(null)
@@ -113,6 +115,7 @@ export function OrderPage() {
   }, [number, stateParam, attempt])
 
   useEffect(() => {
+    if (!config.demoMode) return
     const controller = new AbortController()
     fetchDemoStates(controller.signal)
       .then((data) => {
@@ -124,22 +127,22 @@ export function OrderPage() {
         setStatesError('Не удалось загрузить список демо-состояний.')
       })
     return () => controller.abort()
-  }, [attempt])
+  }, [attempt, config.demoMode])
 
   useEffect(() => {
     document.title = displayedOrder
-      ? `Заявка №${displayedOrder.number} — Кабинет покупателя`
-      : 'Кабинет покупателя'
-  }, [displayedOrder])
+      ? `Заявка №${displayedOrder.number} — ${config.appName}`
+      : config.appName
+  }, [displayedOrder, config.appName])
 
   const stateParamIsValid = Boolean(states?.states.some((state) => state.id === stateParam))
   const selectedId =
     stateParamIsValid && !errorForCurrent && stateParam
       ? stateParam
-      : (displayedOrder?.demo.stateId ?? states?.default ?? 'partial')
+      : (displayedOrder?.demo.stateId ?? states?.default ?? config.defaultStateId)
 
   const handleSelectState = (id: string) => {
-    if (!states) return
+    if (!config.demoMode || !states) return
     const next = new URLSearchParams(searchParams)
     if (id === states.default) next.delete('state')
     else next.set('state', id)
@@ -151,20 +154,22 @@ export function OrderPage() {
   }
 
   let railError: RailError | null = null
-  if (errorForCurrent && displayedOrder) {
-    railError =
-      errorForCurrent.code === 'state_not_found'
-        ? { message: 'Такого демо-состояния нет — показано предыдущее.', canRetry: false }
-        : { message: 'Не удалось обновить состояние. Показано предыдущее.', canRetry: true }
-  } else if (statesError) {
-    railError = { message: statesError, canRetry: true }
+  if (config.demoMode) {
+    if (errorForCurrent && displayedOrder) {
+      railError =
+        errorForCurrent.code === 'state_not_found' || errorForCurrent.code === 'demo_disabled'
+          ? { message: 'Такого демо-состояния нет — показано предыдущее.', canRetry: false }
+          : { message: 'Не удалось обновить состояние. Показано предыдущее.', canRetry: true }
+    } else if (statesError) {
+      railError = { message: statesError, canRetry: true }
+    }
   }
 
   const stateTitle = displayedOrder
     ? (states?.states.find((state) => state.id === displayedOrder.demo.stateId)?.title ??
       displayedOrder.demo.stateId)
     : ''
-  const announcement = displayedOrder ? `Показано состояние: ${stateTitle}` : ''
+  const announcement = config.demoMode && displayedOrder ? `Показано состояние: ${stateTitle}` : ''
 
   let content: ReactNode
   if (displayedOrder) {
@@ -207,7 +212,12 @@ export function OrderPage() {
   } else if (errorForCurrent) {
     content = (
       <article className={styles.sheet}>
-        <OrderErrorScreen error={errorForCurrent} number={number} onRetry={handleRetry} />
+        <OrderErrorScreen
+          error={errorForCurrent}
+          number={number}
+          config={config}
+          onRetry={handleRetry}
+        />
       </article>
     )
   } else {
@@ -223,30 +233,34 @@ export function OrderPage() {
       <a className="skip-link" href="#main-content">
         К содержанию
       </a>
-      <DemoRail
-        states={states}
-        statesError={statesError}
-        selectedId={selectedId}
-        order={displayedOrder}
-        isSwitching={isSwitching}
-        railError={railError}
-        announcement={announcement}
-        onSelect={handleSelectState}
-        onRetry={handleRetry}
-      />
+      {config.demoMode && (
+        <DemoRail
+          states={states}
+          statesError={statesError}
+          selectedId={selectedId}
+          order={displayedOrder}
+          isSwitching={isSwitching}
+          railError={railError}
+          announcement={announcement}
+          onSelect={handleSelectState}
+          onRetry={handleRetry}
+        />
+      )}
       <main id="main-content" className={styles.main}>
         {content}
       </main>
       <footer className={styles.siteFooter}>
         <p>
-          Учебный прототип кабинета покупателя. Все реквизиты, товары, суммы и документы —
+          {config.appName}. Учебный прототип: все реквизиты, товары, суммы и документы —
           учебные; счёт не предназначен для оплаты.
         </p>
-        <p>
-          <a href={GITHUB_URL} target="_blank" rel="noreferrer">
-            Исходный код на GitHub
-          </a>
-        </p>
+        {config.repoUrl && (
+          <p>
+            <a href={config.repoUrl} target="_blank" rel="noreferrer">
+              Исходный код на GitHub
+            </a>
+          </p>
+        )}
       </footer>
     </div>
   )

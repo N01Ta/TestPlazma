@@ -1,0 +1,15 @@
+.gate {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: 24px var(--page-pad);
+}
+
+.card {
+  width: 100%;
+  max-width: 560px;
+  padding: 12px 32px 16px;
+  border-radius: var(--radius-sheet);
+  background: var(--sheet);
+  box-shadow: var(--shadow-sheet);
+}

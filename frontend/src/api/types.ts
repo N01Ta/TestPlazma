@@ -92,3 +92,13 @@ export interface DemoStatesResponse {
   default: string
   states: DemoStateSummary[]
 }
+
+/** Public runtime configuration and feature flags from GET /api/config. */
+export interface AppConfig {
+  appName: string
+  orderNumber: string
+  demoMode: boolean
+  defaultStateId: string
+  repoUrl: string
+  isTraining: boolean
+}

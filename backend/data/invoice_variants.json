@@ -1,0 +1,21 @@
+{
+  "variants": {
+    "base": {
+      "source": "materials",
+      "file": "",
+      "downloadName": "invoice-{invoiceNumber}.pdf",
+      "requiresBaseItems": true
+    },
+    "final": {
+      "source": "data",
+      "file": "demo-invoices/invoice-{invoiceNumber}-final.pdf",
+      "downloadName": "invoice-{invoiceNumber}-final.pdf"
+    },
+    "final_topup": {
+      "source": "data",
+      "file": "demo-invoices/invoice-{invoiceNumber}-topup.pdf",
+      "downloadName": "invoice-{invoiceNumber}-topup.pdf",
+      "requirePaidEqualsBase": true
+    }
+  }
+}

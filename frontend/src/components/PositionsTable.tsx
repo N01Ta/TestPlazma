@@ -17,7 +17,7 @@ function PositionNumber({ id }: { id: number }) {
   )
 }
 
-function MatchedRow({ item }: { item: OrderItem }) {
+function MatchedRow({ item, currency }: { item: OrderItem; currency: string }) {
   const eta = item.shippingEta ? splitEta(item.shippingEta) : null
   return (
     <tr className={styles.row}>
@@ -47,7 +47,9 @@ function MatchedRow({ item }: { item: OrderItem }) {
         <span className={styles.cellLabel}>Цена</span>
         <span className={styles.valueGroup}>
           <span className={styles.cellValue}>
-            {item.unitPriceKopecks !== null ? formatKopecks(item.unitPriceKopecks) : '—'}
+            {item.unitPriceKopecks !== null
+              ? formatKopecks(item.unitPriceKopecks, currency)
+              : '—'}
           </span>
           <span className={styles.cellSub}>{perUnitLabel(item.unit)}</span>
         </span>
@@ -56,7 +58,9 @@ function MatchedRow({ item }: { item: OrderItem }) {
         <span className={styles.cellLabel}>Сумма</span>
         <span className={styles.valueGroup}>
           <span className={styles.cellValue}>
-            {item.lineTotalKopecks !== null ? formatKopecks(item.lineTotalKopecks) : '—'}
+            {item.lineTotalKopecks !== null
+              ? formatKopecks(item.lineTotalKopecks, currency)
+              : '—'}
           </span>
         </span>
       </td>
@@ -172,7 +176,7 @@ export function PositionsTable({ order }: PositionsTableProps) {
         <tbody>
           {order.items.map((item) =>
             item.status === 'matched' ? (
-              <MatchedRow key={item.id} item={item} />
+              <MatchedRow key={item.id} item={item} currency={order.currency} />
             ) : (
               <PendingRow key={item.id} item={item} />
             ),

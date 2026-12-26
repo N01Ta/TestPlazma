@@ -1,4 +1,4 @@
-import type { DemoStatesResponse, OrderResponse } from './types'
+import type { AppConfig, DemoStatesResponse, OrderResponse } from './types'
 
 export class ApiError extends Error {
   readonly status: number
@@ -45,6 +45,10 @@ async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   }
 
   return (await response.json()) as T
+}
+
+export function fetchAppConfig(signal?: AbortSignal): Promise<AppConfig> {
+  return getJson<AppConfig>('/api/config', signal)
 }
 
 export function fetchDemoStates(signal?: AbortSignal): Promise<DemoStatesResponse> {

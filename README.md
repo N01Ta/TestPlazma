@@ -41,7 +41,7 @@
 | --- | --- | --- |
 | Фронтенд | **React 19 + TypeScript + Vite 8**, React Router, CSS Modules + дизайн-токены, без UI-китов | Кабинет — инструмент за авторизацией, SEO и SSR не нужны. Vite даёт быструю сборку, статику за Caddy, маленький образ и меньше точек отказа под туннелем. Next.js потребовал бы Node-рантайм в проде и больше настроек без пользы для этого сценария |
 | Бэкенд | **Python 3.13 + FastAPI + Pydantic v2 + Uvicorn** | Валидация исходных материалов при старте, расчёт статусов и итогов в одном месте, отдача PDF с корректными заголовками, OpenAPI/Swagger, тесты через `TestClient` |
-| Хранение | Файлы: `materials/` без изменений + `backend/data/demo_states.json` + `backend/data/demo-invoices/*.pdf`. **Без БД** | Прототип только читает данные; PostgreSQL в нём не нужен. Архитектура для продакшена описана [ниже](#предложение-архитектуры-для-продакшена) |
+| Хранение | Файлы: `materials/` без изменений + `backend/data/demo_states.json` + `backend/data/invoice_variants.json` + `backend/data/demo-invoices/*.pdf`. **Без БД** | Прототип только читает данные; PostgreSQL в нём не нужен. В коде нет зашитых номера заявки, сумм и имён файлов счетов — всё это данные и конфигурация. Архитектура для продакшена описана [ниже](#предложение-архитектуры-для-продакшена) |
 | Веб-сервер и TLS | **Caddy 2** внутри контейнера `web` (Docker Compose) | Один сервер на всё: статика React, SPA-fallback, reverse proxy `/api` на `api:8000` (один origin — нет CORS и mixed content), gzip/zstd, Cache-Control, security-заголовки и CSP. В вариантах A/B HTTPS терминируют Tuna/Cloudflare, Caddy слушает HTTP :80; в варианте C тот же Caddy сам получает и продлевает сертификаты Let's Encrypt, делает редирект 80→443 и терминирует TLS — без certbot, ACME-webroot, reload-хуков и второго сервера |
 | Демо-счёт | **ReportLab** (только скрипт-генератор) + шрифт IBM Plex Sans (OFL) | Демо-PDF собираются из тех же чисел, что и API-состояния; генерация детерминированная (одинаковые байты при повторном запуске), готовые файлы лежат в репозитории |
 | Инфраструктура | **Docker Compose**: `api` + `web`, healthcheck, один порт `APP_PORT` | Одинаково работает локально, через туннель и на VPS; запуск одной командой |
@@ -115,7 +115,32 @@ cd frontend; npm run test;  npm run typecheck;  npm run lint;  npm run build
 backend\.venv\Scripts\python scripts\generate_demo_invoices.py
 ```
 
-Скрипт читает `materials/order.json` и `backend/data/demo_states.json`, проверяет ожидаемые суммы (13 678 600 копеек) и детерминированно перезаписывает `backend/data/demo-invoices/invoice-DEMO-853933-final.pdf` и `…-topup.pdf`. Тест `test_demo_invoice_pdfs_are_reproducible` сверяет перегенерированные файлы с закоммиченными байт-в-байт.
+Скрипт читает `materials/order.json`, `backend/data/demo_states.json` и `backend/data/invoice_variants.json`: сам выводит состав позиций (базовые подобранные + `demoMatch`), суммы и оплаченную сумму из состояний, берёт шаблоны имён файлов из вариантов счёта и детерминированно перезаписывает демо-PDF. Тест `test_demo_invoice_pdfs_are_reproducible` сверяет перегенерированные файлы с закоммиченными байт-в-байт.
+
+---
+
+## Конфигурация и фичфлаги
+
+Всё, что зависит от окружения, задаётся переменными в `.env` (пример — `.env.example`) и читается **во время работы**, без пересборки фронтенда: API отдаёт их в `GET /api/config`, а SPA строит на них маршруты, заголовок, подвал, демо-переключатель и запросы.
+
+| Переменная | По умолчанию | Что делает |
+| --- | --- | --- |
+| `APP_NAME` | `Кабинет покупателя` | Название в `document.title`, подвале и `/api/config` |
+| `APP_REPO_URL` | ссылка на этот репозиторий | Ссылка «Исходный код на GitHub» в подвале; пустое значение скрывает её |
+| `DEMO_MODE` | `true` | `true` — показывает полосу демо-состояний, принимает `?state=…` и отдаёт `/api/demo/states`. `false` — только состояние по умолчанию: полоса скрыта, `?state=…` игнорируется, а API на каталог и не-дефолтные состояния отвечает `404 demo_disabled` |
+| `API_DOCS_ENABLED` | `true` | `false` отключает `/api/docs` и `/api/openapi.json` |
+| `DEFAULT_STATE_ID` | состояние с `isDefault: true` из `demo_states.json` (`partial`) | Переопределяет состояние по умолчанию (например, `ready`); неизвестный id — ошибка старта |
+| `APP_PORT` | `80` | Публикуемый порт контейнера `web` |
+| `SITE_DOMAIN` | — | Только для `compose.vps.yaml`: домен, для которого Caddy получает HTTPS-сертификат |
+| `MATERIALS_DIR`, `DATA_DIR` | `materials/`, `backend/data/` | Пути к материалам и данным (используются в тестах и при нестандартной раскладке) |
+
+**Что где лежит вместо констант в коде:**
+
+- `materials/order.json` — единственный источник заявки: номер, валюта, позиции, реквизиты, счёт. Загрузчик проверяет только инварианты (суммы строк, количества, `null` у ожидающих позиций, наличие PDF) — подойдёт любой валидный набор данных, а не только учебный №853933.
+- `backend/data/demo_states.json` — состояния, подобранные позиции, варианты счёта и оплаченные суммы.
+- `backend/data/invoice_variants.json` — откуда брать PDF (`materials` или `data`), шаблоны путей и имён (`invoice-{invoiceNumber}.pdf`), флаги проверки (`requiresBaseItems`, `requirePaidEqualsBase`). И бэкенд, и генератор демо-счетов читают один и тот же файл.
+- Фронтенд не знает ни номера заявки, ни имени приложения, ни ссылки на репозиторий: маршрут `/` ведёт на `/orders/{orderNumber}` из `/api/config`, тексты ошибок и подвал тоже берутся оттуда. Символ валюты определяется по `currency` из заявки (`RUB`/`USD`/`EUR`, иначе код валюты).
+- Конкретные учебные значения (853933, 13 178 600 копеек, 136 786,00 ₽, имена файлов) остались только в `materials/`, `backend/data/` и тестах — тесты как раз проверяют, что данные и интерфейс сходятся.
 
 ---
 
@@ -225,8 +250,8 @@ cloudflared tunnel --url http://localhost:80
 
 ### Как считаются итоги и почему позиция 10 не входит в сумму
 
-- Деньги везде в целых копейках (`unitPriceKopecks`, `lineTotalKopecks`, `totalKopecks`); форматирование — только на фронтенде: `formatKopecks` группирует разряды и ставит неразрывные пробелы, например `131 786,00 ₽`.
-- При старте бэкенд проверяет `materials/order.json`: 10 позиций, у подобранных `lineTotalKopecks == quantity × unitPriceKopecks`, у ожидающей позиции все поля предложения `null`, `totalKopecks == Σ lineTotalKopecks == 13 178 600`, `processedCount == 9`, `invoice-demo.pdf` существует и начинается с `%PDF-`. Любое расхождение — ошибка старта.
+- Деньги везде в целых копейках (`unitPriceKopecks`, `lineTotalKopecks`, `totalKopecks`); форматирование — только на фронтенде: `formatKopecks(kopecks, currency)` группирует разряды, ставит неразрывные пробелы и символ валюты из заявки, например `131 786,00 ₽`.
+- При старте бэкенд проверяет инварианты `materials/order.json`: последовательные id, у подобранных `lineTotalKopecks == quantity × unitPriceKopecks`, у ожидающих все поля предложения `null`, `totalKopecks == Σ lineTotalKopecks`, `processedCount`/`totalCount` совпадают с содержимым, файл счёта существует и начинается с `%PDF-`. Конкретные значения (10 позиций, 13 178 600 копеек, 9 подобранных) — это данные учебного комплекта, а не константы кода; любое расхождение инвариантов — ошибка старта.
 - Итог в каждом состоянии пересчитывается из видимых строк. Позиция 10 в базовом состоянии не имеет ни поставщика, ни цены, ни срока — поэтому её нет ни в счёте, ни в итоге; интерфейс никогда не показывает для неё «0,00 ₽» или «бесплатно».
 - Балансовая строка «9 позиций в итоге + 1 позиция в подборе = 10 позиций в заявке» помогает сверить, что ничего не потеряно.
 
@@ -235,12 +260,13 @@ cloudflared tunnel --url http://localhost:80
 | Метод и путь | Назначение |
 | --- | --- |
 | `GET /api/health` | healthcheck → `{"status":"ok"}` |
-| `GET /api/demo/states` | список 7 демо-состояний для переключателя (`default`, `title`, `description`, статусы, `matchedCount`, `hasInvoice`) |
-| `GET /api/orders/{number}?state={id}` | заявка в выбранном состоянии (по умолчанию `partial`); `number` — только `853933` |
+| `GET /api/config` | публичная конфигурация и фичфлаги для SPA: `appName`, `orderNumber`, `demoMode`, `defaultStateId`, `repoUrl`, `isTraining` |
+| `GET /api/demo/states` | список демо-состояний для переключателя (`default`, `title`, `description`, статусы, `matchedCount`, `hasInvoice`); при `DEMO_MODE=false` — `404 demo_disabled` |
+| `GET /api/orders/{number}?state={id}` | заявка в выбранном состоянии (по умолчанию `defaultStateId`); `number` — номер из `materials/order.json` (в учебных данных `853933`) |
 | `GET /api/orders/{number}/invoice.pdf?state={id}` | PDF-счёт: `application/pdf`, `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` |
-| `GET /api/docs`, `/api/openapi.json` | Swagger UI и OpenAPI-схема |
+| `GET /api/docs`, `/api/openapi.json` | Swagger UI и OpenAPI-схема (отключаются `API_DOCS_ENABLED=false`) |
 
-Ошибки структурированы: `{"detail":{"code":"…","message":"…"}}` — `404 order_not_found`, `404 state_not_found`, `404 invoice_not_issued` (для `received`/`sourcing`), `500 internal_error` без стектрейса в теле. Параметры — только путь и query со значениями из whitelist; запись, загрузка файлов и CORS отсутствуют. Ответы не содержат абсолютных URL, только относительный `downloadUrl`.
+Ошибки структурированы: `{"detail":{"code":"…","message":"…"}}` — `404 order_not_found`, `404 state_not_found`, `404 invoice_not_issued` (для `received`/`sourcing`), `404 demo_disabled` (при выключенном демо-режиме), `500 internal_error` без стектрейса в теле. Параметры — только путь и query со значениями из whitelist; запись, загрузка файлов и CORS отсутствуют. Ответы не содержат абсолютных URL, только относительный `downloadUrl`.
 
 ### Безопасность и заголовки
 
@@ -267,11 +293,11 @@ cloudflared tunnel --url http://localhost:80
 
 | Что | Результат |
 | --- | --- |
-| `pytest` (backend) | **65 passed**: инварианты `order.json`, сверка с `positions.csv` (UTF-8 BOM), текст исходного PDF, все 7 состояний и их суммы/статусы оплаты, ошибки API, заголовки и байты PDF, воспроизводимость демо-счетов, отклонение некорректных конфигураций |
+| `pytest` (backend) | **76 passed**: инварианты `order.json` (включая загрузку не-853933 данных), сверка с `positions.csv` (UTF-8 BOM), текст исходного PDF, все 7 состояний и их суммы/статусы оплаты, ошибки API, заголовки и байты PDF, воспроизводимость демо-счетов, `/api/config`, `DEMO_MODE=false`, `DEFAULT_STATE_ID`, `API_DOCS_ENABLED`, разбор env-флагов, data-driven варианты счетов, отклонение некорректных конфигураций |
 | `ruff check` | без замечаний |
-| `vitest` (frontend) | **47 passed**: форматирование денег (NBSP, целые копейки), склонения, диапазоны позиций, группировка сроков, тексты всех 7 состояний, итоги, компоненты, интеграционный сценарий `OrderPage` (загрузка, смена состояния, ошибки, повтор) |
+| `vitest` (frontend) | **51 passed**: форматирование денег (NBSP, целые копейки, валюта из заявки), склонения, диапазоны позиций, группировка сроков, тексты всех 7 состояний, итоги, компоненты, интеграционные сценарии приложения (загрузка `/api/config`, редирект `/`, смена состояния, `DEMO_MODE=false`, ошибка конфига и повтор) |
 | `tsc --noEmit`, `eslint`, `vite build` | без ошибок |
-| Playwright-сценарий в Edge (61 проверка) | базовое состояние, 7 состояний, скачивание PDF (байт-в-байт: 79 481 / 54 380 / 54 581 байт), клавиатура и фокус, 320–1440 px без переполнений, экраны ошибок, заголовки, отсутствие console errors; прогон по локальному и публичному HTTPS |
+| Playwright-сценарий в Edge (61 проверка) | базовое состояние, 7 состояний, скачивание PDF (байт-в-байт: 79 481 / 54 372 / 54 574 байт), клавиатура и фокус, 320–1440 px без переполнений, экраны ошибок, заголовки, отсутствие console errors; прогон по локальному и публичному HTTPS |
 | `axe-core` | 0 нарушений (7 состояний × 1440/390) |
 | `look.mjs` | замечаний нет на 1440 / 1024 / 768 / 390 / 320 px |
 
@@ -289,11 +315,12 @@ cloudflared tunnel --url http://localhost:80
 │  ├─ app/
 │  │  ├─ main.py, config.py, schemas.py
 │  │  ├─ domain/{materials.py, scenarios.py, errors.py}
-│  │  └─ routers/{health.py, orders.py, demo.py}
+│  │  └─ routers/{health.py, config.py, orders.py, demo.py}
 │  ├─ data/
 │  │  ├─ demo_states.json
+│  │  ├─ invoice_variants.json     # варианты счёта: файлы, шаблоны имён, правила проверки
 │  │  └─ demo-invoices/{invoice-DEMO-853933-final.pdf, invoice-DEMO-853933-topup.pdf}
-│  └─ tests/{test_materials.py, test_scenarios.py, test_api.py}
+│  └─ tests/{test_materials.py, test_scenarios.py, test_api.py, test_config.py}
 ├─ frontend/
 │  ├─ Dockerfile, Caddyfile, index.html, package.json, vite.config.ts, tsconfig.json, eslint.config.js
 │  ├─ public/fonts/               # woff2 IBM Plex Sans/Mono + OFL.txt

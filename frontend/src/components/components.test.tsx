@@ -1,7 +1,9 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { AppConfig } from '../api/types'
+import App from '../App'
 import { ActionNote } from './ActionNote'
 import { AfterPayment } from './AfterPayment'
 import { PayerDetails } from './PayerDetails'
@@ -10,8 +12,7 @@ import { PositionsTable } from './PositionsTable'
 import { ProgressSteps } from './ProgressSteps'
 import { StatusHero } from './StatusHero'
 import { TotalsBlock } from './TotalsBlock'
-import { OrderPage } from '../pages/OrderPage'
-import { demoStates, getOrder, orders, type StateId } from '../test/fixtures'
+import { appConfig, demoStates, getOrder, orders, type StateId } from '../test/fixtures'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -108,7 +109,7 @@ describe('PaymentSlip', () => {
     const link = screen.getByRole('link', { name: /Скачать счёт PDF/ })
     expect(link).toHaveAttribute('href', '/api/orders/853933/invoice.pdf?state=partial')
     expect(link).toHaveAttribute('download', 'invoice-DEMO-853933.pdf')
-    expect(container.textContent).toContain('не для реальных платежей')
+    expect(container.textContent).toContain('Не для реальных платежей')
     expect(container.textContent).toContain('Онлайн-оплата в прототипе не подключена')
   })
 
@@ -315,6 +316,8 @@ interface FetchControl {
   failNetwork?: boolean
   failStates?: string[]
   failNetworkStates?: string[]
+  failConfig?: boolean
+  config?: Partial<AppConfig>
 }
 
 function jsonResponse(data: unknown, status = 200): Response {
@@ -329,15 +332,20 @@ function installFetch(control: FetchControl = {}) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const url =
       typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+    if (url === '/api/config') {
+      if (control.failConfig) throw new TypeError('Failed to fetch')
+      return jsonResponse({ ...appConfig, ...control.config })
+    }
     if (url === '/api/demo/states') {
       return jsonResponse(demoStates)
     }
+    const effectiveConfig: AppConfig = { ...appConfig, ...control.config }
     const match = /^\/api\/orders\/([^/?]+)(?:\?state=([^&]+))?$/.exec(url)
     if (!match) throw new Error(`Unexpected fetch: ${url}`)
     if (control.failNetwork) throw new TypeError('Failed to fetch')
     const number = decodeURIComponent(match[1])
-    const stateId = match[2] ? decodeURIComponent(match[2]) : 'partial'
-    if (number !== '853933') {
+    const stateId = match[2] ? decodeURIComponent(match[2]) : effectiveConfig.defaultStateId
+    if (number !== effectiveConfig.orderNumber) {
       return jsonResponse(
         { detail: { code: 'order_not_found', message: 'Заявка не найдена' } },
         404,
@@ -366,10 +374,7 @@ function installFetch(control: FetchControl = {}) {
 function renderPage(entry = '/orders/853933') {
   return render(
     <MemoryRouter initialEntries={[entry]}>
-      <Routes>
-        <Route path="/orders/:number" element={<OrderPage />} />
-        <Route path="*" element={<div>Другая страница</div>} />
-      </Routes>
+      <App />
     </MemoryRouter>,
   )
 }
@@ -508,5 +513,52 @@ describe('OrderPage integration', () => {
     expect(select).toHaveValue('ready')
     expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.queryByText(/Другая страница/)).toBeNull()
+  })
+
+  it('redirects the root route to the order number from /api/config', async () => {
+    const fetchMock = installFetch()
+    renderPage('/')
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Заявка №853933' })).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledWith('/api/config', expect.anything())
+    expect(fetchMock).toHaveBeenCalledWith('/api/orders/853933', expect.anything())
+  })
+
+  it('hides demo controls and ignores ?state= when DEMO_MODE is off', async () => {
+    const fetchMock = installFetch({
+      config: { demoMode: false, appName: 'Кабинет компании', repoUrl: '' },
+    })
+    renderPage('/orders/853933?state=ready')
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Заявка №853933' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Счёт готов, подбор продолжается' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Демо-состояние' })).toBeNull()
+    expect(screen.queryByRole('complementary', { name: 'Демо-режим прототипа' })).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/demo/states', expect.anything())
+    expect(fetchMock).toHaveBeenCalledWith('/api/orders/853933', expect.anything())
+    expect(document.title).toBe('Заявка №853933 — Кабинет компании')
+    expect(screen.queryByRole('link', { name: 'Исходный код на GitHub' })).toBeNull()
+    expect(screen.getByText(/Кабинет компании\. Учебный прототип/)).toBeInTheDocument()
+  })
+
+  it('shows an app-level error when /api/config is unavailable and retries', async () => {
+    const control: FetchControl = { failConfig: true }
+    installFetch(control)
+    const user = userEvent.setup()
+    renderPage()
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Не удалось загрузить приложение' }),
+    ).toBeInTheDocument()
+
+    control.failConfig = false
+    await user.click(screen.getByRole('button', { name: 'Повторить' }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Заявка №853933' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Счёт готов, подбор продолжается' }),
+    ).toBeInTheDocument()
   })
 })

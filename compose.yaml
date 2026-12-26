@@ -6,6 +6,12 @@ services:
       context: .
       dockerfile: backend/Dockerfile
     restart: unless-stopped
+    environment:
+      APP_NAME: "${APP_NAME:-Кабинет покупателя}"
+      APP_REPO_URL: "${APP_REPO_URL:-https://github.com/N01Ta/TestPlazma}"
+      DEMO_MODE: "${DEMO_MODE:-true}"
+      API_DOCS_ENABLED: "${API_DOCS_ENABLED:-true}"
+      DEFAULT_STATE_ID: "${DEFAULT_STATE_ID:-}"
     expose:
       - "8000"
     healthcheck:

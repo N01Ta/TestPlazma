@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -9,10 +10,8 @@ from pydantic import ValidationError
 from ..schemas import ItemSource, ItemStatus, OrderSource
 from .errors import MaterialError
 
-EXPECTED_ORDER_NUMBER = "853933"
-EXPECTED_CURRENCY = "RUB"
-EXPECTED_ITEMS_COUNT = 10
-EXPECTED_TOTAL_KOPECKS = 13_178_600  # 131 786,00 ₽
+ORDER_NUMBER_PATTERN = re.compile(r"^\d{4,12}$")
+CURRENCY_PATTERN = re.compile(r"^[A-Z]{3}$")
 
 
 @dataclass(frozen=True)
@@ -30,6 +29,8 @@ def _validate_item(item: ItemSource) -> None:
         raise MaterialError(f"{where}: quantity должно быть больше 0")
     if not item.client_name.strip():
         raise MaterialError(f"{where}: пустое clientName")
+    if not item.unit.strip():
+        raise MaterialError(f"{where}: пустая единица измерения")
     if item.status == ItemStatus.MATCHED:
         if not (item.supplier_name and item.supplier_name.strip()):
             raise MaterialError(f"{where}: у подобранной позиции пустое supplierName")
@@ -63,28 +64,28 @@ def _validate_item(item: ItemSource) -> None:
 
 
 def _validate_order(order: OrderSource, materials_dir: Path) -> Path:
-    if order.number != EXPECTED_ORDER_NUMBER:
-        raise MaterialError(
-            f"order.number={order.number!r}, ожидалось {EXPECTED_ORDER_NUMBER!r}"
-        )
-    if order.currency != EXPECTED_CURRENCY:
-        raise MaterialError(f"currency={order.currency!r}, ожидалось 'RUB'")
-    if order.payment_status != "unpaid":
-        raise MaterialError("Базовые материалы должны быть в статусе paymentStatus='unpaid'")
-    if len(order.items) != EXPECTED_ITEMS_COUNT:
-        raise MaterialError(
-            f"Ожидалось {EXPECTED_ITEMS_COUNT} позиций, получено {len(order.items)}"
-        )
+    """Checks data invariants only; concrete order numbers and amounts come from the data."""
+
+    if not ORDER_NUMBER_PATTERN.fullmatch(order.number):
+        raise MaterialError(f"order.number={order.number!r}: ожидается последовательность цифр (4–12)")
+    if not CURRENCY_PATTERN.fullmatch(order.currency):
+        raise MaterialError(f"currency={order.currency!r}: ожидается код валюты из трёх заглавных букв")
+    if not order.payment_status.strip():
+        raise MaterialError("paymentStatus не должен быть пустым")
+    if not order.items:
+        raise MaterialError("В заявке должна быть хотя бы одна позиция")
 
     ids = [item.id for item in order.items]
-    if ids != list(range(1, EXPECTED_ITEMS_COUNT + 1)):
-        raise MaterialError(f"Позиции должны идти по порядку 1..10, получено {ids}")
+    expected_ids = list(range(1, len(order.items) + 1))
+    if ids != expected_ids:
+        raise MaterialError(f"Позиции должны идти по порядку 1..{len(order.items)}, получено {ids}")
 
     for item in order.items:
         _validate_item(item)
 
     matched = [item for item in order.items if item.status == ItemStatus.MATCHED]
-    pending = [item for item in order.items if item.status == ItemStatus.PENDING]
+    if not matched:
+        raise MaterialError("В материалах нет ни одной подобранной позиции")
 
     if order.processed_count != len(matched):
         raise MaterialError(
@@ -100,13 +101,9 @@ def _validate_order(order: OrderSource, materials_dir: Path) -> Path:
         raise MaterialError(
             f"Сумма подобранных позиций {matched_sum} != totalKopecks={order.total_kopecks}"
         )
-    if order.total_kopecks != EXPECTED_TOTAL_KOPECKS:
-        raise MaterialError(
-            f"totalKopecks={order.total_kopecks}, ожидалось {EXPECTED_TOTAL_KOPECKS}"
-        )
-    if not pending:
-        raise MaterialError("В учебных материалах должна быть позиция, ожидающая подбора")
 
+    if not order.invoice.filename.strip():
+        raise MaterialError("invoice.filename не должен быть пустым")
     invoice_path = materials_dir / order.invoice.filename
     if not invoice_path.is_file():
         raise MaterialError(f"Файл счёта не найден: {invoice_path}")

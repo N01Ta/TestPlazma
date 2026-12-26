@@ -43,7 +43,8 @@ export function getScenarioCopy(order: OrderResponse): ScenarioCopy {
   const { status, matchedCount: matched, totalCount: total, pendingCount: pending } = order.processing
   const payment = order.payment.status
   const invoice = order.payment.invoice
-  const amount = invoice ? formatKopecks(invoice.amountKopecks) : ''
+  const currency = order.currency
+  const amount = invoice ? formatKopecks(invoice.amountKopecks, currency) : ''
 
   if (status === 'received') {
     return {
@@ -103,9 +104,9 @@ export function getScenarioCopy(order: OrderResponse): ScenarioCopy {
   if (payment === 'partial' && invoice) {
     return {
       headline: PROCESSING_LABELS.offer_ready,
-      summary: `Все ${total} позиций подобраны. Счёт оплачен частично: ${formatKopecks(invoice.paidKopecks)} из ${amount} — осталось доплатить ${formatKopecks(invoice.dueKopecks)}.`,
+      summary: `Все ${total} позиций подобраны. Счёт оплачен частично: ${formatKopecks(invoice.paidKopecks, currency)} из ${amount} — осталось доплатить ${formatKopecks(invoice.dueKopecks, currency)}.`,
       actionKind: 'required',
-      actionTitle: `Доплатите ${formatKopecks(invoice.dueKopecks)}`,
+      actionTitle: `Доплатите ${formatKopecks(invoice.dueKopecks, currency)}`,
       actionText: 'После доплаты передадим заказ на отгрузку.',
       slipEmptyCaption: null,
       afterPaymentIntro: 'Отгрузка начнётся после доплаты. Сроки по позициям:',
@@ -127,7 +128,7 @@ export function getScenarioCopy(order: OrderResponse): ScenarioCopy {
   if (invoice) {
     return {
       headline: PROCESSING_LABELS.offer_ready,
-      summary: `Все ${total} позиций подобраны. Итог окончательный — ${formatKopecks(order.totals.evaluatedKopecks)}. Счёт готов к оплате.`,
+      summary: `Все ${total} позиций подобраны. Итог окончательный — ${formatKopecks(order.totals.evaluatedKopecks, currency)}. Счёт готов к оплате.`,
       actionKind: 'required',
       actionTitle: 'Оплатите счёт',
       actionText: 'После оплаты передадим заказ на отгрузку.',
@@ -159,7 +160,7 @@ export function getSlipTotalCaption(order: OrderResponse): string | null {
 export function getPaymentDetail(order: OrderResponse): string | null {
   const invoice = order.payment.invoice
   if (!invoice || order.payment.status !== 'partial') return null
-  return `Оплачено ${formatKopecks(invoice.paidKopecks)} · осталось доплатить ${formatKopecks(invoice.dueKopecks)}`
+  return `Оплачено ${formatKopecks(invoice.paidKopecks, order.currency)} · осталось доплатить ${formatKopecks(invoice.dueKopecks, order.currency)}`
 }
 
 export type StepState = 'done' | 'current' | 'pending'

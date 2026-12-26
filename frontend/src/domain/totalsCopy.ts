@@ -18,6 +18,7 @@ export function getTotalsCopy(order: OrderResponse): TotalsCopy {
   const { matchedCount: matched, pendingCount: pending, totalCount: total, evaluatedKopecks } =
     order.totals
   const invoice = order.payment.invoice
+  const currency = order.currency
   const pendingItems = order.items.filter((item) => item.status === 'pending')
   const pendingIds = pendingItems.map((item) => item.id)
 
@@ -59,15 +60,15 @@ export function getTotalsCopy(order: OrderResponse): TotalsCopy {
     caption = 'Цены появятся, когда подберём первые позиции.'
   } else if (!invoice) {
     label = `Сумма по ${matchedPositionsDative(matched)}`
-    value = formatKopecks(evaluatedKopecks)
+    value = formatKopecks(evaluatedKopecks, currency)
     caption = 'Предварительная сумма · счёт ещё не выставлен'
   } else if (pending > 0) {
     label = `Итог по ${matchedPositionsDative(matched)}`
-    value = formatKopecks(evaluatedKopecks)
+    value = formatKopecks(evaluatedKopecks, currency)
     caption = 'Счёт выставлен на подобранные позиции · итог может измениться'
   } else {
     label = `Итог по всем ${total} ${pluralRu(total, ['позиции', 'позициям', 'позициям'])}`
-    value = formatKopecks(evaluatedKopecks)
+    value = formatKopecks(evaluatedKopecks, currency)
     caption = 'Итог окончательный · все позиции подобраны'
   }
 

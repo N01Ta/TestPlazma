@@ -8,11 +8,13 @@ from fastapi.responses import JSONResponse
 
 from .config import Settings
 from .domain.errors import (
+    DemoDisabledError,
     InvoiceNotIssuedError,
     OrderNotFoundError,
     StateNotFoundError,
 )
 from .domain.scenarios import OrderService
+from .routers import config as config_router
 from .routers import demo, health, orders
 from .schemas import CamelModel
 
@@ -37,26 +39,32 @@ def _error(status_code: int, code: str, message: str) -> JSONResponse:
 
 
 def create_app(
+    settings: Settings | None = None,
     materials_dir: Path | None = None,
     data_dir: Path | None = None,
 ) -> FastAPI:
-    settings = Settings.from_env()
+    base = settings or Settings.from_env()
+    cfg = base.with_overrides(materials_dir=materials_dir, data_dir=data_dir)
+
     service = OrderService(
-        materials_dir=materials_dir or settings.materials_dir,
-        data_dir=data_dir or settings.data_dir,
+        materials_dir=cfg.materials_dir,
+        data_dir=cfg.data_dir,
+        demo_mode=cfg.demo_mode,
+        default_state_id=cfg.default_state_id,
     )
 
     app = FastAPI(
         title="Customer Order Cabinet API",
         description=(
-            "Read-only API прототипа кабинета покупателя: заявка №853933, статусы обработки, "
+            "Read-only API прототипа кабинета покупателя: заявка покупателя, статусы обработки, "
             "оплата, итоги и учебный PDF-счёт. Все данные и документы учебные."
         ),
         version="1.0.0",
-        docs_url="/api/docs",
+        docs_url="/api/docs" if cfg.api_docs_enabled else None,
         redoc_url=None,
-        openapi_url="/api/openapi.json",
+        openapi_url="/api/openapi.json" if cfg.api_docs_enabled else None,
     )
+    app.state.settings = cfg
     app.state.orders = service
 
     @app.exception_handler(OrderNotFoundError)
@@ -71,12 +79,17 @@ def create_app(
     async def _invoice_not_issued(_: Request, __: InvoiceNotIssuedError) -> JSONResponse:
         return _error(404, "invoice_not_issued", "Счёт ещё не выставлен")
 
+    @app.exception_handler(DemoDisabledError)
+    async def _demo_disabled(_: Request, __: DemoDisabledError) -> JSONResponse:
+        return _error(404, "demo_disabled", "Демо-режим отключён")
+
     @app.exception_handler(Exception)
     async def _unexpected(request: Request, exc: Exception) -> JSONResponse:
         logger.exception("Unhandled error on %s %s", request.method, request.url.path, exc_info=exc)
         return _error(500, "internal_error", "Внутренняя ошибка сервера")
 
     app.include_router(health.router)
+    app.include_router(config_router.router)
     app.include_router(demo.router)
     app.include_router(orders.router)
     return app

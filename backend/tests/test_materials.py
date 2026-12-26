@@ -139,8 +139,8 @@ def _mutate_order(path: Path, mutate) -> None:  # type: ignore[no-untyped-def]
         ("total mismatch", lambda d: d.update(totalKopecks=13_178_601)),
         ("pending item has price", lambda d: d["items"][9].update(unitPriceKopecks=100)),
         ("processed count mismatch", lambda d: d.update(processedCount=8)),
-        ("wrong order number", lambda d: d.update(number="000000")),
-        ("wrong currency", lambda d: d.update(currency="USD")),
+        ("bad order number format", lambda d: d.update(number="12-34")),
+        ("bad currency format", lambda d: d.update(currency="US")),
         ("missing invoice meta", lambda d: d["invoice"].update(filename="missing.pdf")),
     ],
 )
@@ -158,3 +158,20 @@ def test_load_materials_rejects_non_pdf_invoice(materials_dir: Path, tmp_path: P
     (broken / "invoice-demo.pdf").write_bytes(b"not a pdf")
     with pytest.raises(MaterialError):
         load_materials(broken)
+
+
+def test_loader_does_not_hardcode_order_number_or_currency(
+    materials_dir: Path, tmp_path: Path
+) -> None:
+    """Any valid order.json should load: the concrete numbers are data, not code."""
+
+    copy = _copy_materials(materials_dir, tmp_path)
+    _mutate_order(
+        copy / "order.json",
+        lambda d: d.update(number="123456", currency="EUR"),
+    )
+    materials = load_materials(copy)
+    assert materials.order.number == "123456"
+    assert materials.order.currency == "EUR"
+    # Invariants still hold for the untouched educational data.
+    assert materials.order.total_kopecks == 13_178_600

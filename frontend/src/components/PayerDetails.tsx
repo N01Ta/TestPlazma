@@ -57,7 +57,7 @@ export function PayerDetails({ order }: PayerDetailsProps) {
             <div className={styles.row}>
               <dt className={styles.dt}>Сумма</dt>
               <dd className={styles.dd}>
-                {invoice ? formatKopecks(invoice.amountKopecks) : '—'}
+                {invoice ? formatKopecks(invoice.amountKopecks, order.currency) : '—'}
               </dd>
             </div>
             <div className={styles.row}>

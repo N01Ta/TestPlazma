@@ -32,7 +32,21 @@ class ItemStatus(StrEnum):
     PENDING = "pending"
 
 
-InvoiceVariant = Literal["none", "base", "final", "final_topup"]
+# --------------------------------------------------------------------------
+# Invoice variants (backend/data/invoice_variants.json)
+# --------------------------------------------------------------------------
+
+
+class InvoiceVariantSource(CamelModel):
+    source: Literal["materials", "data"]
+    file: str = ""
+    download_name: str
+    requires_base_items: bool = False
+    require_paid_equals_base: bool = False
+
+
+class InvoiceVariantsFile(CamelModel):
+    variants: dict[str, InvoiceVariantSource]
 
 
 # --------------------------------------------------------------------------
@@ -104,7 +118,8 @@ class DemoStateSource(CamelModel):
     is_default: bool = False
     processing_status: ProcessingStatus
     matched_item_ids: list[int]
-    invoice_variant: InvoiceVariant
+    # "none" or a key from backend/data/invoice_variants.json (validated at startup).
+    invoice_variant: str = "none"
     paid_kopecks: int = 0
 
 
@@ -207,3 +222,14 @@ class DemoStateSummary(CamelModel):
 class DemoStatesResponse(CamelModel):
     default: str = Field(description="Default demo state id")
     states: list[DemoStateSummary]
+
+
+class AppConfigResponse(CamelModel):
+    """Public runtime configuration for the SPA (feature flags included)."""
+
+    app_name: str
+    order_number: str
+    demo_mode: bool
+    default_state_id: str
+    repo_url: str
+    is_training: bool
