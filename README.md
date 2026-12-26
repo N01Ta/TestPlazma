@@ -39,13 +39,13 @@
 
 | Слой | Технологии | Почему так |
 | --- | --- | --- |
-| Фронтенд | **React 19 + TypeScript + Vite 8**, React Router, CSS Modules + дизайн-токены, без UI-китов | Кабинет — инструмент за авторизацией, SEO и SSR не нужны. Vite даёт быструю сборку, статику за Nginx, маленький образ и меньше точек отказа под туннелем. Next.js потребовал бы Node-рантайм в проде и больше настроек без пользы для этого сценария |
+| Фронтенд | **React 19 + TypeScript + Vite 8**, React Router, CSS Modules + дизайн-токены, без UI-китов | Кабинет — инструмент за авторизацией, SEO и SSR не нужны. Vite даёт быструю сборку, статику за Caddy, маленький образ и меньше точек отказа под туннелем. Next.js потребовал бы Node-рантайм в проде и больше настроек без пользы для этого сценария |
 | Бэкенд | **Python 3.13 + FastAPI + Pydantic v2 + Uvicorn** | Валидация исходных материалов при старте, расчёт статусов и итогов в одном месте, отдача PDF с корректными заголовками, OpenAPI/Swagger, тесты через `TestClient` |
 | Хранение | Файлы: `materials/` без изменений + `backend/data/demo_states.json` + `backend/data/demo-invoices/*.pdf`. **Без БД** | Прототип только читает данные; PostgreSQL в нём не нужен. Архитектура для продакшена описана [ниже](#предложение-архитектуры-для-продакшена) |
-| Веб-сервер и TLS | **Nginx** внутри контейнера `web` (Docker Compose) | Статика React, SPA-fallback, reverse proxy `/api` на `api:8000` (один origin — нет CORS и mixed content), gzip, кэширование, security-заголовки и CSP. В вариантах A/B HTTPS терминируют Tuna/Cloudflare; в варианте C этот же Nginx терминирует HTTPS сертификатами Let's Encrypt (certbot) — второй веб-сервер не нужен |
+| Веб-сервер и TLS | **Caddy 2** внутри контейнера `web` (Docker Compose) | Один сервер на всё: статика React, SPA-fallback, reverse proxy `/api` на `api:8000` (один origin — нет CORS и mixed content), gzip/zstd, Cache-Control, security-заголовки и CSP. В вариантах A/B HTTPS терминируют Tuna/Cloudflare, Caddy слушает HTTP :80; в варианте C тот же Caddy сам получает и продлевает сертификаты Let's Encrypt, делает редирект 80→443 и терминирует TLS — без certbot, ACME-webroot, reload-хуков и второго сервера |
 | Демо-счёт | **ReportLab** (только скрипт-генератор) + шрифт IBM Plex Sans (OFL) | Демо-PDF собираются из тех же чисел, что и API-состояния; генерация детерминированная (одинаковые байты при повторном запуске), готовые файлы лежат в репозитории |
 | Инфраструктура | **Docker Compose**: `api` + `web`, healthcheck, один порт `APP_PORT` | Одинаково работает локально, через туннель и на VPS; запуск одной командой |
-| Публикация | Tuna (`fresh-orca-5061`) · Cloudflare Quick Tunnel · запасной вариант VPS + Nginx с Let's Encrypt | Tuna — как в задании; Quick Tunnel — чистая HTTPS-ссылка без предупреждений; VPS — постоянный вариант на том же контейнерном Nginx, описан воспроизводимо |
+| Публикация | Tuna (`fresh-orca-5061`) · Cloudflare Quick Tunnel · запасной вариант VPS + Caddy (авто-HTTPS) | Tuna — как в задании; Quick Tunnel — чистая HTTPS-ссылка без предупреждений; VPS — постоянный вариант на том же контейнерном Caddy, сертификат выпускается автоматически |
 | Дизайн | Скилл **`design-taste-frontend`** (Taste Skill 2.6), направление `dashboard`: `folio` + приём `distribution` + `ledger-room` | Документ с выровненными фактами: спокойная «бумага», табличные числа, один терракотовый акцент (цвет наружной канализации НПВХ) и тёмный «корешок счёта» |
 | Шрифты | IBM Plex Sans (400/500/600) и IBM Plex Mono (500), self-hosted woff2, лицензия SIL OFL 1.1 | Кириллица, рубль, табличные цифры; лицензия лежит в `frontend/public/fonts/OFL.txt` и `scripts/fonts/OFL.txt` |
 
@@ -123,7 +123,7 @@ backend\.venv\Scripts\python scripts\generate_demo_invoices.py
 
 Приложение не привязано к домену: все ссылки относительные, снаружи нужен только HTTPS. Подходит любой из вариантов ниже; в Docker Compose публикуется один порт `APP_PORT`.
 
-**Один веб-сервер — Nginx.** Он всегда работает внутри контейнера `web`: статика React, `/api`, заголовки. Tuna и Cloudflare Quick Tunnel (варианты A/B) только доставляют к нему HTTPS-трафик. В варианте C (VPS) тот же контейнерный Nginx сам слушает 443 с сертификатами Let's Encrypt, которые получает и продлевает `certbot` на хосте; отдельный Caddy или второй прокси не нужен.
+**Один веб-сервер — Caddy.** Он всегда работает внутри контейнера `web`: статика React, SPA-fallback, `/api`, заголовки и кэш. Tuna и Cloudflare Quick Tunnel (варианты A/B) только доставляют к нему HTTPS-трафик. В варианте C (VPS) тот же Caddy переключается на `deploy/Caddyfile.vps`: сам получает и продлевает сертификаты Let's Encrypt для `SITE_DOMAIN`, делает редирект HTTP→HTTPS и слушает 443. Certbot, ACME-webroot, reload-хуки и второй прокси не нужны.
 
 ### Вариант A — Tuna с локального ПК
 
@@ -154,46 +154,28 @@ cloudflared tunnel --url http://localhost:80
 
 В логе будет строка `https://….trycloudflare.com` — это и есть демо-ссылка. Имя туннеля меняется при каждом перезапуске; текущая ссылка указана в начале README. Туннель живёт, пока запущен `cloudflared` и ПК с Docker.
 
-### Вариант C — полноценный хостинг (VPS + Docker + Nginx с Let's Encrypt)
+### Вариант C — полноценный хостинг (VPS + Docker + Caddy с автоматическим HTTPS)
 
-Постоянная ссылка без зависимости от домашнего ПК. HTTPS терминирует тот же Nginx в контейнере `web`, что и в остальных вариантах; нужны Docker Engine + Compose и `certbot` на хосте.
+Постоянная ссылка без зависимости от домашнего ПК: тот же контейнер `web`, но Caddy сам получает и продлевает сертификат Let's Encrypt.
 
-1. Арендуйте VPS (например, Ubuntu 24.04), направьте A/AAAA-запись домена на его IP, установите Docker и certbot (`sudo apt install certbot`). Порты 80 и 443 должны быть свободны и открыты.
-2. Склонируйте репозиторий и создайте `.env` с `APP_PORT=80`.
-3. Поднимите HTTP-версию — она уже отдаёт `/.well-known/acme-challenge/` из папки `deploy/acme-webroot`:
+1. Арендуйте VPS (например, Ubuntu 24.04), направьте A/AAAA-запись домена на его IP. Порты 80 и 443 должны быть открыты.
+2. Установите Docker Engine + Compose, склонируйте репозиторий и создайте `.env`:
 
-   ```bash
-   docker compose up -d --build
+   ```text
+   APP_PORT=80
+   SITE_DOMAIN=demo.example.com
    ```
 
-4. Получите сертификат Let's Encrypt (имя сертификата фиксированное — `testplazma`, чтобы путь в конфиге Nginx не зависел от домена):
-
-   ```bash
-   sudo certbot certonly --webroot -w "$PWD/deploy/acme-webroot" \
-     -d demo.example.com --cert-name testplazma \
-     --agree-tos -m you@example.com --no-eff-email
-   ```
-
-   Certbot создаст `/etc/letsencrypt/live/testplazma/fullchain.pem` и `privkey.pem`.
-5. Включите HTTPS тем же Nginx. Overlay `compose.vps.yaml` добавляет порт 443, монтирует TLS-конфиг `deploy/nginx.vps.conf` и `/etc/letsencrypt` (read-only):
+3. Запустите с overlay `compose.vps.yaml` — он добавляет порт 443, подменяет Caddyfile на `deploy/Caddyfile.vps` и подключает тома `caddy_data`/`caddy_config` для сертификатов:
 
    ```bash
    docker compose -f compose.yaml -f compose.vps.yaml up -d --build
    ```
 
-   Порт 80 (кроме `/healthz` и ACME) отвечает 301 на HTTPS, порт 443 терминирует TLS, `/api` проксируется на `api:8000`, статика и security-заголовки — как в базовом конфиге.
-6. Автопродление: `certbot.timer` уже продлевает сертификат; добавьте deploy-hook, чтобы Nginx подхватил новый сертификат:
+4. Caddy сам выпустит сертификат Let's Encrypt (HTTP-01 / TLS-ALPN), включит редирект 80→443 и будет продлевать его без cron и certbot. Сертификаты и аккаунт хранятся в томе `caddy_data` — не удаляйте его (`docker compose down -v` сотрёт сертификаты, Caddy выпустит новые при следующем старте).
+5. Проверка: `https://<домен>/api/health` → `{"status":"ok"}`, `http://<домен>/` → 308 на HTTPS, в ответах есть `Strict-Transport-Security`, скачивание счёта в базовом состоянии возвращает файл 79 481 байт, `Content-Type: application/pdf`, `Content-Disposition: attachment; filename="invoice-DEMO-853933.pdf"`.
 
-   ```bash
-   printf '#!/bin/sh\ncd %s && docker compose -f compose.yaml -f compose.vps.yaml exec -T web nginx -s reload\n' "$PWD" \
-     | sudo tee /etc/letsencrypt/renewal-hooks/deploy/reload-web.sh
-   sudo chmod +x /etc/letsencrypt/renewal-hooks/deploy/reload-web.sh
-   sudo certbot renew --dry-run
-   ```
-
-7. Проверка: `https://<домен>/api/health` → `{"status":"ok"}`, `http://<домен>/` → 301 на HTTPS, скачивание счёта в базовом состоянии возвращает файл 79 481 байт, `Content-Type: application/pdf`, `Content-Disposition: attachment; filename="invoice-DEMO-853933.pdf"`.
-
-Если на VPS уже есть свой внешний HTTPS-прокси или балансировщик, overlay не нужен: задайте `APP_PORT=127.0.0.1:8080`, проксируйте на него — контейнерный Nginx продолжит отдавать приложение.
+Если на VPS уже есть свой внешний HTTPS-прокси или балансировщик, overlay не нужен: задайте `APP_PORT=127.0.0.1:8080`, проксируйте на него — Caddy в контейнере работает по HTTP.
 
 **Что учесть при проверке через туннели (A/B):** демо доступно, пока включён ПК и запущены Docker + процесс туннеля; на ПК не должен срабатывать сон. Для постоянной ссылки используйте вариант C.
 
@@ -262,8 +244,8 @@ cloudflared tunnel --url http://localhost:80
 
 ### Безопасность и заголовки
 
-- Один origin: фронтенд и API за одним Nginx; CORS не нужен.
-- Nginx добавляет `Content-Security-Policy` (`default-src 'self'`, без inline-скриптов), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`.
+- Один origin: фронтенд и API за одним Caddy; CORS не нужен.
+- Caddy добавляет `Content-Security-Policy` (`default-src 'self'`, без inline-скриптов), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` (и `Strict-Transport-Security` в VPS-конфиге); на VPS также автоматический HTTPS и редирект с HTTP.
 - Контейнер `api` работает под непривилегированным пользователем; данные читаются только из файлов образа.
 - В репозиторий не попадают `.env`, `plan.md`, артефакты дизайн-проверок и локальные заметки (см. `.gitignore`).
 
@@ -313,7 +295,7 @@ cloudflared tunnel --url http://localhost:80
 │  │  └─ demo-invoices/{invoice-DEMO-853933-final.pdf, invoice-DEMO-853933-topup.pdf}
 │  └─ tests/{test_materials.py, test_scenarios.py, test_api.py}
 ├─ frontend/
-│  ├─ Dockerfile, nginx.conf, index.html, package.json, vite.config.ts, tsconfig.json, eslint.config.js
+│  ├─ Dockerfile, Caddyfile, index.html, package.json, vite.config.ts, tsconfig.json, eslint.config.js
 │  ├─ public/fonts/               # woff2 IBM Plex Sans/Mono + OFL.txt
 │  └─ src/
 │     ├─ api/{types.ts, client.ts}
@@ -326,8 +308,7 @@ cloudflared tunnel --url http://localhost:80
 │  ├─ generate_demo_invoices.py   # ReportLab → demo-invoices/*.pdf (детерминированно)
 │  └─ fonts/                      # IBM Plex Sans TTF + OFL.txt
 ├─ deploy/
-│  ├─ nginx.vps.conf              # TLS-конфиг того же Nginx для VPS (443, редирект с 80)
-│  └─ acme-webroot/               # webroot для certbot --webroot (HTTP-01)
+│  └─ Caddyfile.vps               # тот же Caddy на VPS: авто-HTTPS, 443, HSTS, редирект с 80
 └─ docs/screenshots/              # скриншоты для README
 ```
 
@@ -339,7 +320,7 @@ cloudflared tunnel --url http://localhost:80
 - Демо-состояния — заранее собранные снимки (`backend/data/demo_states.json`), а не результат действий пользователя. Позиция 10 в состояниях `ready`/`topup`/`paid` и её цена 1 250,00 ₽ — учебная демо-добавка; в базовом состоянии используются только данные `materials/`.
 - Демо-счета `…-final.pdf` и `…-topup.pdf` сгенерированы скриптом (ReportLab) и помечены как учебные; исходный `invoice-demo.pdf` не изменялся.
 - Нет истории событий с датами, имён менеджеров, уведомлений (email/SMS), трек-номеров и статусов доставки — в материалах этих данных нет, поэтому в интерфейсе они не выдумываются.
-- Доступность демо через Tuna/Cloudflare Quick Tunnel зависит от включённого ПК с запущенными Docker и процессом туннеля; Quick Tunnel меняет адрес при перезапуске. Для постоянной ссылки предусмотрен VPS, где HTTPS терминирует тот же Nginx с сертификатами Let's Encrypt (certbot).
+- Доступность демо через Tuna/Cloudflare Quick Tunnel зависит от включённого ПК с запущенными Docker и процессом туннеля; Quick Tunnel меняет адрес при перезапуске. Для постоянной ссылки предусмотрен VPS, где тот же Caddy автоматически получает и продлевает сертификаты Let's Encrypt.
 
 ---
 

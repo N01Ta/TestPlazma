@@ -1,0 +1,60 @@
+# VPS config for the web container (mounted by compose.vps.yaml).
+# Caddy itself obtains and renews Let's Encrypt certificates for SITE_DOMAIN,
+# redirects HTTP -> HTTPS and terminates TLS on port 443 — no certbot, no
+# second web server. Certificates live in the caddy_data volume.
+#
+# Requires SITE_DOMAIN (e.g. demo.example.com) in .env and ports 80/443 open.
+
+{
+	admin off
+	persist_config off
+}
+
+{$SITE_DOMAIN} {
+	route {
+		root * /usr/share/caddy
+		encode zstd gzip
+
+		header {
+			Strict-Transport-Security "max-age=31536000"
+			X-Content-Type-Options "nosniff"
+			X-Frame-Options "DENY"
+			Referrer-Policy "strict-origin-when-cross-origin"
+			Permissions-Policy "camera=(), microphone=(), geolocation=()"
+			Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self'; font-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		}
+		header /assets/* Cache-Control "public, max-age=31536000, immutable"
+		header /fonts/* Cache-Control "public, max-age=2592000"
+		@html {
+			not path /assets/* /fonts/* /api/* /healthz
+		}
+		header @html Cache-Control "no-cache"
+
+		handle /healthz {
+			respond "ok" 200
+		}
+		handle /api/* {
+			reverse_proxy api:8000 {
+				# The API sends its own nosniff; keep a single copy set above.
+				header_down -X-Content-Type-Options
+			}
+		}
+		handle /assets/* {
+			file_server
+		}
+		handle /fonts/* {
+			file_server
+		}
+		handle {
+			try_files {path} /index.html
+			file_server
+		}
+	}
+}
+
+# Internal healthcheck endpoint (not published by Compose).
+:8081 {
+	route {
+		respond /healthz "ok" 200
+	}
+}

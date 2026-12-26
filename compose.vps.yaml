@@ -1,17 +1,21 @@
-# VPS overlay: the SAME Nginx container terminates HTTPS itself using Let's
-# Encrypt certificates issued by certbot on the host (see README, variant C).
+# VPS overlay: the SAME Caddy container switches to deploy/Caddyfile.vps and
+# obtains/renews Let's Encrypt certificates for SITE_DOMAIN automatically.
 #
-# Usage (from the repository root, with APP_PORT=80 in .env):
+# Usage (from the repository root; .env must contain APP_PORT=80 and
+# SITE_DOMAIN=demo.example.com, DNS A/AAAA record points to the VPS):
 #   docker compose -f compose.yaml -f compose.vps.yaml up -d --build
-#
-# The base compose file already publishes port 80 and mounts
-# ./deploy/acme-webroot for HTTP-01 challenges; this overlay adds 443,
-# the TLS server config and read-only access to /etc/letsencrypt.
 
 services:
   web:
     ports:
       - "443:443"
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:?Set SITE_DOMAIN in .env (for example demo.example.com)}
     volumes:
-      - ./deploy/nginx.vps.conf:/etc/nginx/conf.d/default.conf:ro
-      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - ./deploy/Caddyfile.vps:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:
