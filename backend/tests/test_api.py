@@ -208,7 +208,7 @@ def test_base_invoice_download_is_exact_original_pdf(
     client: TestClient, materials_dir: Path
 ) -> None:
     original = (materials_dir / "invoice-demo.pdf").read_bytes()
-    for params in (None, {"state": "partial"}, {"state": "partial_paid"}):
+    for params in (None, {"state": "partial"}):
         response = client.get("/api/orders/853933/invoice.pdf", params=params)
         assert response.status_code == 200
         assert response.headers["content-type"] == "application/pdf"
@@ -225,8 +225,9 @@ def test_base_invoice_download_is_exact_original_pdf(
 @pytest.mark.parametrize(
     ("state_id", "filename"),
     [
+        ("partial_paid", "invoice-DEMO-853933-partial-paid.pdf"),
         ("ready", "invoice-DEMO-853933-final.pdf"),
-        ("paid", "invoice-DEMO-853933-final.pdf"),
+        ("paid", "invoice-DEMO-853933-final-paid.pdf"),
         ("topup", "invoice-DEMO-853933-topup.pdf"),
     ],
 )

@@ -6,10 +6,21 @@
       "downloadName": "invoice-{invoiceNumber}.pdf",
       "requiresBaseItems": true
     },
+    "base_paid": {
+      "source": "data",
+      "file": "demo-invoices/invoice-{invoiceNumber}-partial-paid.pdf",
+      "downloadName": "invoice-{invoiceNumber}-partial-paid.pdf",
+      "requiresBaseItems": true
+    },
     "final": {
       "source": "data",
       "file": "demo-invoices/invoice-{invoiceNumber}-final.pdf",
       "downloadName": "invoice-{invoiceNumber}-final.pdf"
+    },
+    "final_paid": {
+      "source": "data",
+      "file": "demo-invoices/invoice-{invoiceNumber}-final-paid.pdf",
+      "downloadName": "invoice-{invoiceNumber}-final-paid.pdf"
     },
     "final_topup": {
       "source": "data",

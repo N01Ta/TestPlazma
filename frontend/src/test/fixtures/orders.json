@@ -598,7 +598,7 @@
           "isFinal": false,
           "isTraining": true,
           "note": "Учебный счёт. Не для реальных платежей.",
-          "filename": "invoice-DEMO-853933.pdf",
+          "filename": "invoice-DEMO-853933-partial-paid.pdf",
           "downloadUrl": "/api/orders/853933/invoice.pdf?state=partial_paid"
         }
       },
@@ -1105,7 +1105,7 @@
           "isFinal": true,
           "isTraining": true,
           "note": "Учебный счёт. Не для реальных платежей.",
-          "filename": "invoice-DEMO-853933-final.pdf",
+          "filename": "invoice-DEMO-853933-final-paid.pdf",
           "downloadUrl": "/api/orders/853933/invoice.pdf?state=paid"
         }
       },

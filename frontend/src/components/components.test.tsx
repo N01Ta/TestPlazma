@@ -147,7 +147,7 @@ describe('PaymentSlip', () => {
     expect(screen.getByText('Итог окончательный · все позиции подобраны')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Скачать счёт PDF/ })).toHaveAttribute(
       'download',
-      'invoice-DEMO-853933-final.pdf',
+      'invoice-DEMO-853933-final-paid.pdf',
     )
   })
 })

@@ -91,17 +91,33 @@ def format_template(template: str, invoice_number: str, order_number: str) -> st
     )
 
 
-def load_demo_data() -> tuple[dict, dict, dict, list[dict], int, int]:
+def load_demo_data() -> tuple[dict, dict, dict, int, int]:
     order = json.loads((MATERIALS_DIR / "order.json").read_text(encoding="utf-8"))
     demo = json.loads((DATA_DIR / "demo_states.json").read_text(encoding="utf-8"))
     variants = json.loads((DATA_DIR / "invoice_variants.json").read_text(encoding="utf-8"))[
         "variants"
     ]
+    base_total = sum(
+        int(item["lineTotalKopecks"])
+        for item in order["items"]
+        if item["status"] == "matched"
+    )
+    if base_total != int(order["totalKopecks"]):
+        raise SystemExit(
+            f"Сумма подобранных позиций {base_total} != totalKopecks={order['totalKopecks']}"
+        )
+    return order, demo, variants, base_total, len(order["items"])
+
+
+def build_items(order: dict, demo: dict, matched_ids: set[int]) -> list[dict]:
+    """Invoice lines for the given matched item ids (base matches + demoMatch)."""
+
     match = demo["demoMatch"]
     match_id = int(match["itemId"])
-
     items: list[dict] = []
     for source in order["items"]:
+        if source["id"] not in matched_ids:
+            continue
         if source["status"] == "matched":
             items.append(
                 {
@@ -129,21 +145,12 @@ def load_demo_data() -> tuple[dict, dict, dict, list[dict], int, int]:
             )
         else:
             raise SystemExit(
-                f"Нет данных подбора для позиции {source['id']}: "
-                "демо-счёт предполагает, что все позиции подобраны (базовые + demoMatch)"
+                f"Нет данных подбора для позиции {source['id']} "
+                "(демо-счёт можно собрать только из базовых подборов и demoMatch)"
             )
-
-    base_total = sum(
-        int(item["lineTotalKopecks"])
-        for item in order["items"]
-        if item["status"] == "matched"
-    )
-    if base_total != int(order["totalKopecks"]):
-        raise SystemExit(
-            f"Сумма подобранных позиций {base_total} != totalKopecks={order['totalKopecks']}"
-        )
-    total = sum(item["lineTotalKopecks"] for item in items)
-    return order, demo, variants, items, base_total, total
+    if not items:
+        raise SystemExit("Демо-счёт не может быть пустым: не выбрано ни одной позиции")
+    return items
 
 
 def draw_footer(canvas, doc) -> None:  # type: ignore[no-untyped-def]
@@ -247,13 +254,33 @@ def build_document(
     items: list[dict],
     total: int,
     paid_kopecks: int,
+    total_positions: int,
 ) -> None:
     st = styles()
     payer = order["payer"]
     invoice = order["invoice"]
     due = total - paid_kopecks
-    positions_word = plural_ru(len(items), ("позиция", "позиции", "позиций"))
+    matched_count = len(items)
+    positions_word = plural_ru(matched_count, ("позиция", "позиции", "позиций"))
     match = demo["demoMatch"]
+    demo_item_included = any(int(item["id"]) == int(match["itemId"]) for item in items)
+    if matched_count == total_positions:
+        subtitle_tail = f"все {matched_count} {positions_word} подобраны (учебный сценарий)"
+    else:
+        subtitle_tail = (
+            f"подобранные позиции ({matched_count} из {total_positions}), учебный сценарий"
+        )
+    if demo_item_included:
+        demo_note = (
+            f"Демо-сценарий: все {matched_count} {positions_word} подобраны. "
+            f"Позиция {match['itemId']} ({match['supplierSku']}) и её цена — учебные, "
+            "добавлены только для демонстрации состояния «Предложение готово»."
+        )
+    else:
+        demo_note = (
+            f"Демо-сценарий: счёт на подобранные позиции ({matched_count} из {total_positions}); "
+            "статус оплаты — учебный, документ не для реальных платежей."
+        )
 
     page_w, _page_h = A4
     margin_x = 40
@@ -283,8 +310,7 @@ def build_document(
     story.append(Spacer(1, 4))
     story.append(
         Paragraph(
-            f"{invoice['number']} / Заявка №{order['number']} · все {len(items)} {positions_word} "
-            "подобраны (учебный сценарий)",
+            f"{invoice['number']} / Заявка №{order['number']} · {subtitle_tail}",
             st["subtitle"],
         )
     )
@@ -402,12 +428,7 @@ def build_document(
     notes_block = [
         Paragraph("Учебная сумма; отдельное начисление НДС не предусмотрено.", st["note"]),
         Spacer(1, 3),
-        Paragraph(
-            f"Демо-сценарий: все {len(items)} {positions_word} подобраны. "
-            f"Позиция {match['itemId']} ({match['supplierSku']}) и её цена — учебные, "
-            "добавлены только для демонстрации состояния «Предложение готово».",
-            st["noteMuted"],
-        ),
+        Paragraph(demo_note, st["noteMuted"]),
         Spacer(1, 3),
         Paragraph(payment_note, st["note"]),
     ]
@@ -439,7 +460,7 @@ def build_document(
 
 def generate_all(out_dir: Path | None = None) -> list[Path]:
     register_fonts()
-    order, demo, variants, items, _base_total, total = load_demo_data()
+    order, demo, variants, base_total, total_positions = load_demo_data()
     invoice_number = order["invoice"]["number"]
     order_number = order["number"]
     produced: list[Path] = []
@@ -450,18 +471,26 @@ def generate_all(out_dir: Path | None = None) -> list[Path]:
         using_states = [s for s in demo["states"] if s.get("invoiceVariant") == variant]
         if not using_states:
             raise SystemExit(f"Вариант счёта {variant!r} не используется ни одним демо-состоянием")
+        # Prefer the unpaid snapshot for "invoice issued" PDFs; otherwise take the first state.
         picked = next(
             (s for s in using_states if int(s.get("paidKopecks", 0)) == 0), using_states[0]
         )
+        matched_ids = {int(item_id) for item_id in picked.get("matchedItemIds", [])}
+        items = build_items(order, demo, matched_ids)
+        total = sum(item["lineTotalKopecks"] for item in items)
         paid = int(picked.get("paidKopecks", 0))
         if not (0 <= paid <= total):
             raise SystemExit(f"Вариант {variant!r}: paidKopecks={paid} вне диапазона 0..{total}")
+        if spec.get("requirePaidEqualsBase") and paid != base_total:
+            raise SystemExit(
+                f"Вариант {variant!r}: ожидается оплата базового счёта {base_total}, получено {paid}"
+            )
 
         target = DATA_DIR / format_template(spec["file"], invoice_number, order_number)
         if out_dir is not None:
             target = out_dir / target.name
         target.parent.mkdir(parents=True, exist_ok=True)
-        build_document(target, order, demo, items, total, paid)
+        build_document(target, order, demo, items, total, paid, total_positions)
         produced.append(target)
     return produced
 

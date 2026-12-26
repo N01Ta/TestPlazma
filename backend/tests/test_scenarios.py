@@ -269,7 +269,11 @@ def test_final_total_is_base_plus_demo_position(service: OrderService) -> None:
     ("state_id", "expected_path_parts", "download_name"),
     [
         ("partial", ("materials", "invoice-demo.pdf"), "invoice-DEMO-853933.pdf"),
-        ("partial_paid", ("materials", "invoice-demo.pdf"), "invoice-DEMO-853933.pdf"),
+        (
+            "partial_paid",
+            ("backend", "data", "demo-invoices", "invoice-DEMO-853933-partial-paid.pdf"),
+            "invoice-DEMO-853933-partial-paid.pdf",
+        ),
         (
             "ready",
             ("backend", "data", "demo-invoices", "invoice-DEMO-853933-final.pdf"),
@@ -277,8 +281,8 @@ def test_final_total_is_base_plus_demo_position(service: OrderService) -> None:
         ),
         (
             "paid",
-            ("backend", "data", "demo-invoices", "invoice-DEMO-853933-final.pdf"),
-            "invoice-DEMO-853933-final.pdf",
+            ("backend", "data", "demo-invoices", "invoice-DEMO-853933-final-paid.pdf"),
+            "invoice-DEMO-853933-final-paid.pdf",
         ),
         (
             "topup",
@@ -304,7 +308,6 @@ def test_states_without_invoice_raise(service: OrderService, state_id: str) -> N
 
 def test_base_invoice_is_the_original_file(service: OrderService, materials_dir: Path) -> None:
     assert service.get_invoice("853933", "partial").path == materials_dir / "invoice-demo.pdf"
-    assert service.get_invoice("853933", "partial_paid").path == materials_dir / "invoice-demo.pdf"
     assert len(service.get_invoice("853933", "partial").path.read_bytes()) == 79_481
 
 
@@ -325,6 +328,33 @@ def test_demo_invoice_text_matches_final_and_topup_states(data_dir: Path) -> Non
     ):
         assert expected in final_text, expected
     assert "К доплате" not in final_text
+
+    # Paid snapshots get their own PDFs so the document never contradicts the UI.
+    partial_paid_text = _pdf_text(
+        data_dir / "demo-invoices" / "invoice-DEMO-853933-partial-paid.pdf"
+    )
+    for expected in (
+        "подобранные позиции (9 из 10)",
+        "Оплачено полностью",
+        "131 786,00 руб.",
+        "Статус оплаты: оплачено полностью.",
+    ):
+        assert expected in partial_paid_text, expected
+    assert "DEMO-010" not in partial_paid_text
+    assert "К доплате" not in partial_paid_text
+
+    final_paid_text = _pdf_text(
+        data_dir / "demo-invoices" / "invoice-DEMO-853933-final-paid.pdf"
+    )
+    for expected in (
+        "все 10 позиций подобраны",
+        "Оплачено полностью",
+        "136 786,00 руб.",
+        "Статус оплаты: оплачено полностью.",
+        "DEMO-010",
+    ):
+        assert expected in final_paid_text, expected
+    assert "К доплате" not in final_paid_text
 
     topup_text = _pdf_text(data_dir / "demo-invoices" / "invoice-DEMO-853933-topup.pdf")
     for expected in (
@@ -348,7 +378,9 @@ def test_demo_invoice_pdfs_are_reproducible(data_dir: Path, tmp_path: Path) -> N
     )
     assert result.returncode == 0, result.stderr
     for name in (
+        "invoice-DEMO-853933-partial-paid.pdf",
         "invoice-DEMO-853933-final.pdf",
+        "invoice-DEMO-853933-final-paid.pdf",
         "invoice-DEMO-853933-topup.pdf",
     ):
         assert (tmp_path / name).read_bytes() == (data_dir / "demo-invoices" / name).read_bytes()
